@@ -81,7 +81,6 @@ Route::middleware(['auth:sanctum', 'role:admin,bk'])->group(function () {
     Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
     Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
     Route::get('/v1/admin/bobot', [BobotAdminController::class, 'getBobot']);
-    Route::get('/v1/ranking', [RankingController::class, 'getRankingList']);
     Route::get('/v1/admin/ranking/{siswaId}/detail', [RankingController::class, 'getDetailSkorSiswa']);
     Route::get('/v1/admin/ranking/export/pdf', [LaporanEligibilitasController::class, 'exportPdf']);
     Route::get('/v1/admin/ranking/export/excel', [LaporanEligibilitasController::class, 'exportExcel']);
@@ -89,10 +88,11 @@ Route::middleware(['auth:sanctum', 'role:admin,bk'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| Data Akademik & Asesmen Siswa (Administrator, Guru BK, & Siswa)
+| Data Akademik, Asesmen & Ranking (Administrator, Guru BK, & Siswa)
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'role:admin,bk,siswa'])->group(function () {
+    Route::get('/v1/ranking', [RankingController::class, 'getRankingList']);
     Route::get('/v1/siswa/akademik', [AkademikController::class, 'getAkademik']);
     Route::post('/v1/siswa/akademik/rapor', [AkademikController::class, 'storeOrUpdateNilaiRapor']);
     Route::post('/v1/siswa/akademik/prestasi', [AkademikController::class, 'storePrestasi']);

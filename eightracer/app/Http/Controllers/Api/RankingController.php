@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\HasilEligibilitas;
+use App\Models\PeriodeEligibilitas;
 use App\Models\Siswa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,18 @@ class RankingController extends Controller
         $perPage = (int) $request->query('per_page', 10);
         $perPage = ($perPage > 0 && $perPage <= 100) ? $perPage : 10;
 
-        $query = HasilEligibilitas::with(['siswa.riwayatKelas.kelas']);
+        $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
+
+        $query = HasilEligibilitas::with([
+            'siswa.riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
+            'siswa.riwayatKelas.kelas',
+        ]);
+
+        if ($request->filled('periode_id')) {
+            $query->where('periode_id', $request->query('periode_id'));
+        } elseif ($periodeAktif) {
+            $query->where('periode_id', $periodeAktif->id);
+        }
 
         if ($request->filled('search')) {
             $search = $request->query('search');
@@ -25,6 +37,10 @@ class RankingController extends Controller
             });
         }
 
+        if ($request->filled('status')) {
+            $query->where('status_eligible', $request->query('status'));
+        }
+
         if ($request->filled('kelas')) {
             $kelas = $request->query('kelas');
             $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($kelas) {
@@ -32,10 +48,21 @@ class RankingController extends Controller
             });
         }
 
+        if ($request->filled('jurusan')) {
+            $jurusan = $request->query('jurusan');
+            $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusan) {
+                $q->where('nama_kelas', 'like', '%' . $jurusan . '%');
+            });
+        }
+
         if ($request->filled('jurusan_id')) {
             $jurusanId = $request->query('jurusan_id');
             $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusanId) {
-                $q->where('id', $jurusanId);
+                if (is_numeric($jurusanId)) {
+                    $q->where('id', $jurusanId);
+                } else {
+                    $q->where('nama_kelas', 'like', '%' . $jurusanId . '%');
+                }
             });
         }
 
