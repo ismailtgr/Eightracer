@@ -113,8 +113,12 @@ class ImportExcelController extends Controller
                     $kelasCol = $headerMap['kelas'] ?? ($headerMap['nama_kelas'] ?? null);
                     $kelasNama = $kelasCol ? trim((string) ($row[$kelasCol] ?? '')) : '';
 
-                    $nilaiTka = isset($headerMap['nilai_tka']) && is_numeric($row[$headerMap['nilai_tka']])
-                        ? (float) $row[$headerMap['nilai_tka']]
+                    // Tangani format nilai TKA desimal titik maupun koma (misal: 88,5 -> 88.5)
+                    $rawTka = isset($headerMap['nilai_tka'])
+                        ? str_replace(',', '.', trim((string) ($row[$headerMap['nilai_tka']] ?? '')))
+                        : null;
+                    $nilaiTka = ($rawTka !== null && $rawTka !== '' && is_numeric($rawTka))
+                        ? (float) $rawTka
                         : null;
 
                     // Pastikan user tidak duplikat jika siswa sudah terdaftar sebelumnya
@@ -158,33 +162,46 @@ class ImportExcelController extends Controller
                         );
                     }
 
-                    if ($mapelUmum && isset($headerMap['nilai_rapor']) && is_numeric($row[$headerMap['nilai_rapor']])) {
-                        NilaiRapor::updateOrCreate(
-                            [
-                                'siswa_id' => $siswa->id,
-                                'mata_pelajaran_id' => $mapelUmum->id,
-                                'semester' => 5,
-                            ],
-                            ['nilai_akhir' => (float) $row[$headerMap['nilai_rapor']]]
-                        );
+                    if ($mapelUmum && isset($headerMap['nilai_rapor'])) {
+                        $rawRapor = str_replace(',', '.', trim((string) ($row[$headerMap['nilai_rapor']] ?? '')));
+                        if ($rawRapor !== '' && is_numeric($rawRapor)) {
+                            NilaiRapor::updateOrCreate(
+                                [
+                                    'siswa_id' => $siswa->id,
+                                    'mata_pelajaran_id' => $mapelUmum->id,
+                                    'semester' => 5,
+                                ],
+                                ['nilai_akhir' => (float) $rawRapor]
+                            );
+                        }
                     }
 
-                    if (isset($headerMap['kehadiran']) && is_numeric($row[$headerMap['kehadiran']])) {
-                        $persen = (float) $row[$headerMap['kehadiran']];
-                        $persen = $persen > 100 ? 100 : ($persen < 0 ? 0 : $persen);
-                        RekapPresensi::updateOrCreate(
-                            [
-                                'siswa_id' => $siswa->id,
-                                'semester' => 5,
-                            ],
-                            [
-                                'persentase_kehadiran' => $persen,
-                                'jumlah_hadir' => (int) round(($persen / 100) * 100),
-                                'jumlah_sakit' => 0,
-                                'jumlah_izin' => 0,
-                                'jumlah_alpa' => 0,
-                            ]
-                        );
+                    if (isset($headerMap['kehadiran'])) {
+                        $rawKehadiran = trim(str_replace(['%', ' '], '', (string) ($row[$headerMap['kehadiran']] ?? '')));
+                        $rawKehadiran = str_replace(',', '.', $rawKehadiran);
+
+                        if ($rawKehadiran !== '' && is_numeric($rawKehadiran)) {
+                            $persen = (float) $rawKehadiran;
+                            // Jika format desimal pecahan Excel (misal 0.95 untuk 95%)
+                            if ($persen > 0 && $persen <= 1.0) {
+                                $persen *= 100;
+                            }
+                            $persen = $persen > 100 ? 100 : ($persen < 0 ? 0 : $persen);
+
+                            RekapPresensi::updateOrCreate(
+                                [
+                                    'siswa_id' => $siswa->id,
+                                    'semester' => 5,
+                                ],
+                                [
+                                    'persentase_kehadiran' => $persen,
+                                    'jumlah_hadir' => (int) round(($persen / 100) * 100),
+                                    'jumlah_sakit' => 0,
+                                    'jumlah_izin' => 0,
+                                    'jumlah_alpa' => 0,
+                                ]
+                            );
+                        }
                     }
                 });
 
