@@ -84,6 +84,7 @@ Route::middleware(['auth:sanctum', 'role:admin,bk'])->group(function () {
     Route::get('/v1/admin/ranking/{siswaId}/detail', [RankingController::class, 'getDetailSkorSiswa']);
     Route::get('/v1/admin/ranking/export/pdf', [LaporanEligibilitasController::class, 'exportPdf']);
     Route::get('/v1/admin/ranking/export/excel', [LaporanEligibilitasController::class, 'exportExcel']);
+    Route::match(['patch', 'post'], '/v1/admin/prestasi/{id}/verifikasi', [AkademikController::class, 'verifikasiPrestasi']);
 });
 
 /*

@@ -140,6 +140,8 @@ class AkademikController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
+            'id' => ['nullable', 'exists:prestasi_murid,id'],
+            'prestasi_id' => ['nullable', 'exists:prestasi_murid,id'],
             'siswa_id' => ['nullable', 'exists:siswa,id'],
             'jenis_prestasi' => ['required', 'string', 'max:100'],
             'nama_kompetisi' => ['required', 'string', 'max:255'],
@@ -171,14 +173,72 @@ class AkademikController extends Controller
         }
 
         $validated['siswa_id'] = $siswa->id;
+        $prestasiId = $validated['id'] ?? ($validated['prestasi_id'] ?? null);
+        unset($validated['id'], $validated['prestasi_id']);
 
-        $prestasi = PrestasiMurid::create($validated);
+        if ($prestasiId) {
+            $prestasi = PrestasiMurid::where('id', $prestasiId)
+                ->where('siswa_id', $siswa->id)
+                ->first();
+
+            if (! $prestasi) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Data prestasi yang akan diperbarui tidak ditemukan.',
+                ], 404);
+            }
+
+            $prestasi->update($validated);
+        } else {
+            $prestasi = PrestasiMurid::create($validated);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Data prestasi siswa berhasil disimpan.',
             'data' => $prestasi,
         ], 201);
+    }
+
+    /**
+     * Endpoint khusus verifikasi/approval prestasi siswa oleh Administrator atau Guru BK.
+     */
+    public function verifikasiPrestasi(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! in_array($user->role, ['administrator', 'guru'], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Hanya Administrator atau Guru BK yang dapat memverifikasi prestasi.',
+            ], 403);
+        }
+
+        $prestasi = PrestasiMurid::with('siswa')->find($id);
+
+        if (! $prestasi) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data prestasi siswa tidak ditemukan.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'status_verifikasi' => ['required', Rule::in(['diverifikasi', 'ditolak', 'menunggu'])],
+            'bobot_persentase' => ['nullable', 'numeric', 'between:0,100'],
+        ]);
+
+        $prestasi->status_verifikasi = $validated['status_verifikasi'];
+        if (isset($validated['bobot_persentase'])) {
+            $prestasi->bobot_persentase = $validated['bobot_persentase'];
+        }
+        $prestasi->save();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Status prestasi siswa berhasil diperbarui menjadi {$prestasi->status_verifikasi}.",
+            'data' => $prestasi,
+        ], 200);
     }
 
     public function storePresensiDanKarakter(Request $request): JsonResponse
