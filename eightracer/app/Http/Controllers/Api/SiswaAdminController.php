@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SiswaAdminController extends Controller
 {
@@ -42,6 +43,15 @@ class SiswaAdminController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $targetUsername = $request->filled('username') ? $request->input('username') : $request->input('nisn');
+
+        // Pastikan username yang akan dipakai belum ada di tabel users (mencegah HTTP 500 QueryException)
+        if ($targetUsername && User::where('username', $targetUsername)->exists()) {
+            throw ValidationException::withMessages([
+                'username' => ['Username atau NISN "' . $targetUsername . '" sudah terdaftar sebagai akun pengguna.'],
+            ]);
+        }
+
         $validated = $request->validate([
             'username' => ['nullable', 'string', 'max:255', 'unique:users,username'],
             'password' => ['nullable', 'string', 'min:6'],
@@ -66,8 +76,8 @@ class SiswaAdminController extends Controller
             'catatan' => ['nullable', 'string'],
         ]);
 
-        $siswa = DB::transaction(function () use ($validated) {
-            $username = $validated['username'] ?? $validated['nisn'];
+        $siswa = DB::transaction(function () use ($validated, $targetUsername) {
+            $username = $validated['username'] ?? $targetUsername;
             $password = $validated['password'] ?? 'password123';
 
             $user = User::create([
@@ -127,6 +137,8 @@ class SiswaAdminController extends Controller
         }
 
         $validated = $request->validate([
+            'username' => ['sometimes', 'nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($siswa->user_id)],
+            'password' => ['sometimes', 'nullable', 'string', 'min:6'],
             'nisn' => ['sometimes', 'string', 'max:255', Rule::unique('siswa', 'nisn')->ignore($siswa->id)],
             'nis' => ['nullable', 'string', 'max:255'],
             'nama_lengkap' => ['sometimes', 'string', 'max:255'],
@@ -148,6 +160,20 @@ class SiswaAdminController extends Controller
             'catatan' => ['nullable', 'string'],
         ]);
 
+        if ($siswa->user) {
+            $userUpdates = [];
+            if ($request->filled('username')) {
+                $userUpdates['username'] = $request->input('username');
+            }
+            if ($request->filled('password')) {
+                $userUpdates['password'] = Hash::make($request->input('password'));
+            }
+            if (! empty($userUpdates)) {
+                $siswa->user->update($userUpdates);
+            }
+        }
+
+        unset($validated['username'], $validated['password']);
         $siswa->update($validated);
         $siswa->load('user');
 
