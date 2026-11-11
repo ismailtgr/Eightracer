@@ -51,8 +51,6 @@ class SiswaController extends Controller
 
         $validated = $request->validate([
             'username' => ['sometimes', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
-            'nisn' => ['sometimes', 'string', 'max:255', Rule::unique('siswa', 'nisn')->ignore($siswa->id)],
-            'nis' => ['nullable', 'string', 'max:255'],
             'nama_lengkap' => ['sometimes', 'string', 'max:255'],
             'nama_panggilan' => ['nullable', 'string', 'max:255'],
             'jenis_kelamin' => ['sometimes', Rule::in(['L', 'P'])],
@@ -68,7 +66,6 @@ class SiswaController extends Controller
             'bahasa_keseharian' => ['nullable', 'string', 'max:255'],
             'permainan_online' => ['nullable', 'string', 'max:255'],
             'permainan_offline' => ['nullable', 'string', 'max:255'],
-            'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'catatan' => ['nullable', 'string'],
         ]);
 
