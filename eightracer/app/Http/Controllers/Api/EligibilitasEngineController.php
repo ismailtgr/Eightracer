@@ -66,13 +66,39 @@ class EligibilitasEngineController extends Controller
             $wKarakter = ($bobot['bobot_karakter'] ?? 10.0) / 100;
             $wOrganisasi = ($bobot['bobot_organisasi'] ?? 5.0) / 100;
 
-            $siswaList = Siswa::with([
+            $siswaQuery = Siswa::with([
                 'nilaiRapor',
                 'prestasiMurid',
                 'rekapPresensi',
                 'catatanKarakter',
                 'riwayatOrganisasi',
-            ])->get();
+            ]);
+
+            // Filter tingkat kelas spesifik jika dikirim oleh request
+            if ($request->filled('tingkat')) {
+                $tingkat = (int) $request->input('tingkat');
+                $siswaQuery->whereHas('riwayatKelas.kelas', function ($q) use ($tingkat) {
+                    $q->where('tingkat', $tingkat);
+                });
+            } elseif ($request->filled('kelas_id')) {
+                $kelasId = $request->input('kelas_id');
+                $siswaQuery->whereHas('riwayatKelas', function ($q) use ($kelasId) {
+                    $q->where('kelas_id', $kelasId);
+                });
+            } elseif (! $request->boolean('semua_tingkat')) {
+                // Secara default sistem memprioritaskan siswa tingkat 12 (calon SNBP) jika riwayat kelas 12 tersedia
+                $hasKelas12 = Siswa::whereHas('riwayatKelas.kelas', function ($q) {
+                    $q->where('tingkat', 12);
+                })->exists();
+
+                if ($hasKelas12) {
+                    $siswaQuery->whereHas('riwayatKelas.kelas', function ($q) {
+                        $q->where('tingkat', 12);
+                    });
+                }
+            }
+
+            $siswaList = $siswaQuery->get();
 
             if ($siswaList->isEmpty()) {
                 return response()->json([
