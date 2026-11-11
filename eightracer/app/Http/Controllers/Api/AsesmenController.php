@@ -14,16 +14,28 @@ use Illuminate\Support\Facades\DB;
 
 class AsesmenController extends Controller
 {
-    public function getAsesmen(Request $request): JsonResponse
+    /**
+     * Resolve model Siswa yang menjadi target operasi asesmen:
+     * - Untuk Administrator / Guru BK: bisa menargetkan siswa spesifik via parameter 'siswa_id'.
+     * - Untuk Siswa: selalu dibatasi pada data milik akun sendiri yang sedang login.
+     */
+    protected function resolveTargetSiswa(Request $request): ?Siswa
     {
         $user = $request->user();
 
-        // Data ownership: selalu dari akun yang login, abaikan siswa_id dari client.
-        $siswa = Siswa::with([
-            'asesmenRiasec',
-            'asesmenMultipleIntelligence',
-            'asesmenKarakteristik',
-        ])->where('user_id', $user->id)->first();
+        if ($user && in_array($user->role, ['administrator', 'guru'], true)) {
+            $siswaId = $request->input('siswa_id') ?? $request->query('siswa_id');
+            if ($siswaId) {
+                return Siswa::find($siswaId);
+            }
+        }
+
+        return Siswa::where('user_id', $user->id)->first();
+    }
+
+    public function getAsesmen(Request $request): JsonResponse
+    {
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([
@@ -31,6 +43,12 @@ class AsesmenController extends Controller
                 'message' => 'Data siswa tidak ditemukan.',
             ], 404);
         }
+
+        $siswa->loadMissing([
+            'asesmenRiasec',
+            'asesmenMultipleIntelligence',
+            'asesmenKarakteristik',
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -51,6 +69,7 @@ class AsesmenController extends Controller
     public function storeOrUpdateAsesmen(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'siswa_id' => ['nullable', 'exists:siswa,id'],
             'tipe_kepribadian' => ['nullable', 'string', 'max:255'],
             'kecerdasan_majemuk_dominan' => ['nullable', 'string', 'max:255'],
             'kode_riasec' => ['nullable', 'string', 'max:10'],
@@ -66,9 +85,7 @@ class AsesmenController extends Controller
             'multiple_intelligence.*.skor' => ['required_with:multiple_intelligence', 'numeric', 'between:0,100'],
         ]);
 
-        $user = $request->user();
-
-        $siswa = Siswa::where('user_id', $user->id)->first();
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([

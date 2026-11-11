@@ -89,6 +89,20 @@ Route::middleware(['auth:sanctum', 'role:admin,bk'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| Data Akademik & Asesmen Siswa (Administrator, Guru BK, & Siswa)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'role:admin,bk,siswa'])->group(function () {
+    Route::get('/v1/siswa/akademik', [AkademikController::class, 'getAkademik']);
+    Route::post('/v1/siswa/akademik/rapor', [AkademikController::class, 'storeOrUpdateNilaiRapor']);
+    Route::post('/v1/siswa/akademik/prestasi', [AkademikController::class, 'storePrestasi']);
+    Route::post('/v1/siswa/akademik/presensi-karakter', [AkademikController::class, 'storePresensiDanKarakter']);
+    Route::get('/v1/siswa/asesmen', [AsesmenController::class, 'getAsesmen']);
+    Route::post('/v1/siswa/asesmen', [AsesmenController::class, 'storeOrUpdateAsesmen']);
+});
+
+/*
+|--------------------------------------------------------------------------
 | Khusus Siswa (data hanya milik siswa yang login)
 |--------------------------------------------------------------------------
 */
@@ -96,12 +110,6 @@ Route::middleware(['auth:sanctum', 'role:siswa'])->group(function () {
     Route::get('/v1/siswa/profile', [SiswaController::class, 'getProfile']);
     Route::put('/v1/siswa/profile', [SiswaController::class, 'updateProfile']);
     Route::put('/v1/siswa/password', [SiswaController::class, 'updatePassword']);
-    Route::get('/v1/siswa/asesmen', [AsesmenController::class, 'getAsesmen']);
-    Route::post('/v1/siswa/asesmen', [AsesmenController::class, 'storeOrUpdateAsesmen']);
-    Route::get('/v1/siswa/akademik', [AkademikController::class, 'getAkademik']);
-    Route::post('/v1/siswa/akademik/rapor', [AkademikController::class, 'storeOrUpdateNilaiRapor']);
-    Route::post('/v1/siswa/akademik/prestasi', [AkademikController::class, 'storePrestasi']);
-    Route::post('/v1/siswa/akademik/presensi-karakter', [AkademikController::class, 'storePresensiDanKarakter']);
     Route::get('/v1/siswa/benchmark-alumni', [BenchmarkAlumniController::class, 'compareWithAlumni']);
     Route::get('/v1/siswa/ranking/detail', [RankingController::class, 'getDetailSkorSiswa']);
     Route::get('/v1/siswa/eligibilitas', [RankingController::class, 'getDetailSkorSiswa']);

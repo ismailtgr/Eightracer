@@ -17,18 +17,28 @@ use Illuminate\Validation\Rule;
 
 class AkademikController extends Controller
 {
-    public function getAkademik(Request $request): JsonResponse
+    /**
+     * Resolve model Siswa yang menjadi target operasi:
+     * - Untuk Administrator / Guru BK: bisa menargetkan siswa spesifik via parameter 'siswa_id'.
+     * - Untuk Siswa: selalu dibatasi pada data milik akun sendiri yang sedang login.
+     */
+    protected function resolveTargetSiswa(Request $request): ?Siswa
     {
         $user = $request->user();
 
-        // Data ownership: selalu dari akun yang login, abaikan siswa_id dari client.
-        $siswa = Siswa::with([
-            'nilaiRapor.mataPelajaran',
-            'prestasiMurid',
-            'rekapPresensi',
-            'catatanKarakter',
-            'riwayatOrganisasi',
-        ])->where('user_id', $user->id)->first();
+        if ($user && in_array($user->role, ['administrator', 'guru'], true)) {
+            $siswaId = $request->input('siswa_id') ?? $request->query('siswa_id');
+            if ($siswaId) {
+                return Siswa::find($siswaId);
+            }
+        }
+
+        return Siswa::where('user_id', $user->id)->first();
+    }
+
+    public function getAkademik(Request $request): JsonResponse
+    {
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([
@@ -36,6 +46,14 @@ class AkademikController extends Controller
                 'message' => 'Data siswa tidak ditemukan.',
             ], 404);
         }
+
+        $siswa->loadMissing([
+            'nilaiRapor.mataPelajaran',
+            'prestasiMurid',
+            'rekapPresensi',
+            'catatanKarakter',
+            'riwayatOrganisasi',
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -58,7 +76,17 @@ class AkademikController extends Controller
 
     public function storeOrUpdateNilaiRapor(Request $request): JsonResponse
     {
+        $user = $request->user();
+
+        if ($user->role === 'siswa') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Nilai rapor hanya dapat diinput dan diubah oleh Administrator atau Guru BK.',
+            ], 403);
+        }
+
         $validated = $request->validate([
+            'siswa_id' => ['nullable', 'exists:siswa,id'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'nilai_rapor' => ['required', 'array'],
             'nilai_rapor.*.mata_pelajaran_id' => ['required', 'exists:mata_pelajaran,id'],
@@ -66,9 +94,7 @@ class AkademikController extends Controller
             'nilai_rapor.*.nilai_akhir' => ['required', 'numeric', 'between:0,100'],
         ]);
 
-        $user = $request->user();
-
-        $siswa = Siswa::where('user_id', $user->id)->first();
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([
@@ -111,7 +137,10 @@ class AkademikController extends Controller
 
     public function storePrestasi(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $validated = $request->validate([
+            'siswa_id' => ['nullable', 'exists:siswa,id'],
             'jenis_prestasi' => ['required', 'string', 'max:100'],
             'nama_kompetisi' => ['required', 'string', 'max:255'],
             'bidang' => ['nullable', 'string', 'max:100'],
@@ -124,9 +153,7 @@ class AkademikController extends Controller
             'file_bukti_url' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $user = $request->user();
-
-        $siswa = Siswa::where('user_id', $user->id)->first();
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([
@@ -135,8 +162,15 @@ class AkademikController extends Controller
             ], 404);
         }
 
+        if ($user->role === 'siswa') {
+            // Siswa tidak boleh memverifikasi prestasi sendiri atau menetapkan bobot
+            $validated['status_verifikasi'] = 'menunggu';
+            unset($validated['bobot_persentase']);
+        } else {
+            $validated['status_verifikasi'] = $validated['status_verifikasi'] ?? 'diverifikasi';
+        }
+
         $validated['siswa_id'] = $siswa->id;
-        $validated['status_verifikasi'] = $validated['status_verifikasi'] ?? 'menunggu';
 
         $prestasi = PrestasiMurid::create($validated);
 
@@ -149,7 +183,20 @@ class AkademikController extends Controller
 
     public function storePresensiDanKarakter(Request $request): JsonResponse
     {
+        $user = $request->user();
+
+        // Siswa tidak diizinkan memanipulasi presensi atau catatan karakter disiplin
+        if ($user->role === 'siswa') {
+            if (! empty($request->input('presensi')) || ! empty($request->input('catatan_karakter'))) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Data presensi dan catatan karakter hanya dapat dikelola oleh Administrator atau Guru BK.',
+                ], 403);
+            }
+        }
+
         $validated = $request->validate([
+            'siswa_id' => ['nullable', 'exists:siswa,id'],
             'presensi' => ['nullable', 'array'],
             'presensi.*.semester' => ['required_with:presensi', 'integer', 'between:1,6'],
             'presensi.*.jumlah_hadir' => ['required_with:presensi', 'integer', 'min:0'],
@@ -171,9 +218,7 @@ class AkademikController extends Controller
             'organisasi.*.periode_jabatan' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $user = $request->user();
-
-        $siswa = Siswa::where('user_id', $user->id)->first();
+        $siswa = $this->resolveTargetSiswa($request);
 
         if (! $siswa) {
             return response()->json([
