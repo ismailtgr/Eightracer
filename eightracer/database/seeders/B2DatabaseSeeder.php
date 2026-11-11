@@ -23,6 +23,12 @@ class B2DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Proteksi: jangan jalankan data dummy pengujian di lingkungan production
+        if (app()->environment('production')) {
+            $this->command?->warn('B2DatabaseSeeder dilewati karena sistem berjalan pada environment produksi.');
+            return;
+        }
+
         // 0. Akun Pengguna & Profil Administrator
         $adminUser = User::updateOrCreate(
             ['username' => 'admin'],
