@@ -16,13 +16,13 @@ class AuthController extends Controller
         $validated = $request->validate([
             'username' => 'required|string|max:255|unique:users,username',
             'password' => 'required|string|min:8|confirmed',
-            'role'     => 'required|in:administrator,guru,siswa',
         ]);
 
+        // Registrasi publik selalu menetapkan role siswa untuk mencegah privilege escalation
         $user = User::create([
             'username' => $validated['username'],
             'password' => Hash::make($validated['password']),
-            'role'     => $validated['role'],
+            'role'     => 'siswa',
         ]);
 
         $token = $user->createToken('auth-token')->plainTextToken;
