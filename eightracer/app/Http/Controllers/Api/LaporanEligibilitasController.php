@@ -4,19 +4,46 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\HasilEligibilitas;
+use App\Models\PeriodeEligibilitas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LaporanEligibilitasController extends Controller
 {
+    /**
+     * Sanitasi sel teks CSV untuk mencegah kerentanan CSV / Excel Formula Injection.
+     * Karakter formula awal (=, +, -, @) di-escape dengan tanda petik tunggal (').
+     */
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
     public function exportExcel(Request $request): StreamedResponse
     {
+        $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
+
         $query = HasilEligibilitas::with([
+            'siswa.riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
             'siswa.riwayatKelas.kelas',
             'periode',
             'detailSkorEligibilitas',
         ]);
+
+        if ($request->filled('periode_id')) {
+            $query->where('periode_id', $request->query('periode_id'));
+        } elseif ($periodeAktif) {
+            $query->where('periode_id', $periodeAktif->id);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status_eligible', $request->query('status'));
+        }
 
         if ($request->filled('kelas')) {
             $kelas = $request->query('kelas');
@@ -25,10 +52,21 @@ class LaporanEligibilitasController extends Controller
             });
         }
 
+        if ($request->filled('jurusan')) {
+            $jurusan = $request->query('jurusan');
+            $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusan) {
+                $q->where('nama_kelas', 'like', '%' . $jurusan . '%');
+            });
+        }
+
         if ($request->filled('jurusan_id')) {
             $jurusanId = $request->query('jurusan_id');
             $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusanId) {
-                $q->where('id', $jurusanId);
+                if (is_numeric($jurusanId)) {
+                    $q->where('id', $jurusanId);
+                } else {
+                    $q->where('nama_kelas', 'like', '%' . $jurusanId . '%');
+                }
             });
         }
 
@@ -78,10 +116,10 @@ class LaporanEligibilitasController extends Controller
 
                 fputcsv($output, [
                     $item->peringkat,
-                    $siswa ? $siswa->nisn : '',
-                    $siswa ? $siswa->nis : '',
-                    $siswa ? $siswa->nama_lengkap : '',
-                    $kelas ?? '',
+                    $this->sanitizeCsvCell($siswa ? $siswa->nisn : ''),
+                    $this->sanitizeCsvCell($siswa ? $siswa->nis : ''),
+                    $this->sanitizeCsvCell($siswa ? $siswa->nama_lengkap : ''),
+                    $this->sanitizeCsvCell($kelas ?? ''),
                     $detail ? $detail->skor_raw_rapor : '',
                     $detail ? $detail->skor_raw_tka : '',
                     $detail ? $detail->skor_raw_prestasi : '',
@@ -99,11 +137,24 @@ class LaporanEligibilitasController extends Controller
 
     public function exportPdf(Request $request): JsonResponse
     {
+        $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
+
         $query = HasilEligibilitas::with([
+            'siswa.riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
             'siswa.riwayatKelas.kelas',
             'periode',
             'detailSkorEligibilitas',
         ]);
+
+        if ($request->filled('periode_id')) {
+            $query->where('periode_id', $request->query('periode_id'));
+        } elseif ($periodeAktif) {
+            $query->where('periode_id', $periodeAktif->id);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status_eligible', $request->query('status'));
+        }
 
         if ($request->filled('kelas')) {
             $kelas = $request->query('kelas');
@@ -112,10 +163,21 @@ class LaporanEligibilitasController extends Controller
             });
         }
 
+        if ($request->filled('jurusan')) {
+            $jurusan = $request->query('jurusan');
+            $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusan) {
+                $q->where('nama_kelas', 'like', '%' . $jurusan . '%');
+            });
+        }
+
         if ($request->filled('jurusan_id')) {
             $jurusanId = $request->query('jurusan_id');
             $query->whereHas('siswa.riwayatKelas.kelas', function ($q) use ($jurusanId) {
-                $q->where('id', $jurusanId);
+                if (is_numeric($jurusanId)) {
+                    $q->where('id', $jurusanId);
+                } else {
+                    $q->where('nama_kelas', 'like', '%' . $jurusanId . '%');
+                }
             });
         }
 
@@ -155,12 +217,19 @@ class LaporanEligibilitasController extends Controller
             ];
         });
 
+        $periodeInfo = $periodeAktif;
+        if ($request->filled('periode_id')) {
+            $periodeInfo = PeriodeEligibilitas::find($request->query('periode_id')) ?? $periodeAktif;
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Data laporan eligibilitas untuk dokumen PDF berhasil diambil.',
             'data' => [
                 'metadata' => [
                     'judul' => 'Laporan Hasil Pemeringkatan Eligibilitas Siswa',
+                    'tahun_ajaran' => $periodeInfo ? $periodeInfo->tahun_ajaran : null,
+                    'kuota_siswa' => $periodeInfo ? $periodeInfo->kuota_siswa : null,
                     'tanggal_unduh' => date('Y-m-d H:i:s'),
                     'total_siswa' => $data->count(),
                 ],
