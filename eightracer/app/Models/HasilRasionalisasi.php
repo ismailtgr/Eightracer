@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class HasilRasionalisasi extends Model
 {
+    protected $table = 'hasil_rasionalisasi';
     protected $fillable = [
         'siswa_id',
         'program_studi_id',
