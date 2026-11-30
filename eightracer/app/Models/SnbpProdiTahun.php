@@ -39,6 +39,6 @@ class SnbpProdiTahun extends Model
             return null;
         }
 
-        return round($this->peminat_snbp / $this->daya_tampung_snbp, 2);
+        return round($this->daya_tampung_snbp / $this->peminat_snbp * 100, 2);
     }
 }
