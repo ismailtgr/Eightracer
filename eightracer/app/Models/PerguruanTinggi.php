@@ -16,6 +16,11 @@ class PerguruanTinggi extends Model
         'jenis_pt',
         'kode_pt',
         'lokasi',
+        'is_peserta_snpmb',
+        'snpmb_total_prodi',
+        'snpmb_total_quota',
+        'snpmb_total_applicants',
+        'snpmb_tahun_data',
     ];
 
     protected function casts(): array
