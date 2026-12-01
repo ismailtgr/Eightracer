@@ -36,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/alumni/import', [AlumniImportController::class, 'import']);
     Route::post('/rasionalisasi/hitung-ulang-ambang', [RasionalisasiController::class, 'hitungUlangAmbang']);
+    Route::post('/rasionalisasi/hitung', [RasionalisasiController::class, 'hitung']);
 });
 Route::prefix('alumni')->group(function () {
     Route::get('/', [AlumniController::class, 'index']);

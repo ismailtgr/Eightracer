@@ -11,6 +11,10 @@ class HasilRasionalisasi extends Model
     protected $fillable = [
         'siswa_id',
         'program_studi_id',
+        'program_studi_nama_bebas',
+        'daya_tampung_snbp',
+        'peminat_snbp',
+        'sumber_ambang',
         'periode_id',
         'pilihan_ke',
         'skor_rapor',
