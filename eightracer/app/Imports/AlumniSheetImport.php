@@ -213,6 +213,37 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             'tanggal_pengisian'       => Carbon::now()->toDateString(),
         ];
 
+        // Khusus jalur SNBP
+        if (Str::upper(trim($this->config['jalur_masuk'] ?? '')) === 'SNBP') {
+
+            // Ambil peringkat eligible dari kolom PDSS
+            $peringkatPdss = $this->parseInt(
+                $this->getValue($row, $this->config['peringkat_eligible_pdss'] ?? null)
+            );
+
+            // Ambil status sertifikat dari kolom SERTIF
+            $sertifikatRaw = Str::upper(trim((string) $this->getValue(
+                $row,
+                $this->config['sertifikat'] ?? null
+            )));
+
+            if ($sertifikatRaw === 'YA') {
+                $isMemilikiSertifikat = true;
+            } elseif ($sertifikatRaw === 'TIDAK') {
+                $isMemilikiSertifikat = false;
+            } else {
+                throw new \Exception(
+                    "Nilai SERTIF tidak valid: '{$sertifikatRaw}'"
+                );
+            }
+
+            $nilai['peringkat_eligible_pdss'] = $peringkatPdss;
+            $nilai['is_memiliki_sertifikat_snbp'] = $isMemilikiSertifikat;
+
+            // Excel tidak menyediakan kolom deskripsi sertifikat
+            $nilai['deskripsi_sertifikat_snbp'] = '-';
+        }
+
         if ($subJalur) {
             $nilai['sub_jalur_mandiri'] = $subJalur;
         }
@@ -444,7 +475,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
 
         return round($total / 8, 5);
     }
-    
+
     private function getValue(Collection $row, ?string $key): mixed
     {
         if (! $key) {
