@@ -6,8 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Services\AmbangService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use App\Models\Siswa;
 use App\Services\RasionalisasiService;
+use App\Models\HasilEligibilitas;
+use App\Models\HasilRasionalisasi;
+use App\Models\NilaiRapor;
+use App\Models\PeriodeEligibilitas;
+use App\Models\PrestasiMurid;
+use App\Models\ProgramStudi;
+use App\Models\Siswa;
 
 class RasionalisasiController extends Controller
 {
@@ -69,5 +75,141 @@ class RasionalisasiController extends Controller
             'message' => 'Peluang SNBP berhasil dihitung.',
             'data' => $hasil,
         ]);
+    }
+    /**
+     * Tahap 4a — GET /prodi
+     * Daftar prodi satu PTN (untuk dropdown Pilihan 1/2).
+     * Query: perguruan_tinggi_id (wajib, kecuali ada search),
+     * search (opsional, cari nama prodi).
+     */
+    public function prodi(Request $request)
+    {
+        $request->validate([
+            'perguruan_tinggi_id' => 'nullable|integer|exists:perguruan_tinggi,id',
+            'search' => 'nullable|string|max:100',
+        ]);
+
+        $query = ProgramStudi::query()
+            ->select('id', 'perguruan_tinggi_id', 'nama_prodi', 'kode_prodi', 'jenjang', 'akreditasi_prodi');
+
+        if ($request->filled('perguruan_tinggi_id')) {
+            $query->where('perguruan_tinggi_id', $request->perguruan_tinggi_id);
+        } elseif (! $request->filled('search')) {
+            return response()->json([
+                'message' => 'Parameter perguruan_tinggi_id atau search wajib diisi.',
+                'data' => [],
+            ], 422);
+        }
+
+        if ($request->filled('search')) {
+            $query->where('nama_prodi', 'like', '%' . $request->search . '%');
+        }
+
+        return response()->json([
+            'data' => $query->orderBy('nama_prodi')->limit(200)->get(),
+        ]);
+    }
+
+    /**
+     * Tahap 4b — GET /rasionalisasi/profil
+     * Profil siswa untuk kartu read-only di kalkulator.
+     * Siswa: datanya sendiri. Administrator/guru: wajib kirim siswa_id.
+     */
+    public function profil(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+
+        if (! $siswa) {
+            return response()->json(['message' => 'Data siswa tidak ditemukan.'], 404);
+        }
+
+        $rataPerSemester = NilaiRapor::where('siswa_id', $siswa->id)
+            ->selectRaw('semester, AVG(nilai_akhir) as rata')
+            ->whereBetween('semester', [1, 5])
+            ->groupBy('semester')
+            ->orderBy('semester')
+            ->pluck('rata', 'semester');
+
+        $rataPerSemesterLengkap = [];
+        for ($semester = 1; $semester <= 5; $semester++) {
+            $rataPerSemesterLengkap[$semester] = $rataPerSemester->has($semester)
+                ? round((float) $rataPerSemester[$semester], 2)
+                : null;
+        }
+
+        $periode = PeriodeEligibilitas::where('is_active', true)->first();
+
+        $eligibilitas = $periode
+            ? HasilEligibilitas::where('siswa_id', $siswa->id)
+                ->where('periode_id', $periode->id)
+                ->first()
+            : null;
+
+        $prestasi = PrestasiMurid::where('siswa_id', $siswa->id)
+            ->where('status_verifikasi', 'verified')
+            ->orderByDesc('tahun')
+            ->get(['nama_kompetisi', 'tingkat', 'peringkat', 'tahun']);
+
+        return response()->json([
+            'data' => [
+                'siswa_id' => $siswa->id,
+                'nama' => $siswa->nama_lengkap,
+                'nisn' => $siswa->nisn,
+                'kelas' => null, // kolom kelas tidak ada di tabel siswa
+                'rata_rapor_semester_1_5' => $rataPerSemester->isNotEmpty()
+                    ? round((float) $rataPerSemester->avg(), 2)
+                    : null,
+                'rata_per_semester' => array_values($rataPerSemesterLengkap),
+                'nilai_tka' => $siswa->nilai_tka !== null ? (float) $siswa->nilai_tka : null,
+                'peringkat_eligible' => $eligibilitas?->peringkat,
+                'kuota_eligible' => $periode?->kuota_siswa,
+                'status_eligible' => $eligibilitas?->status_eligible,
+                'prestasi_terverifikasi' => $prestasi,
+            ],
+        ]);
+    }
+
+    /**
+     * Tahap 4c — GET /rasionalisasi/riwayat
+     * Riwayat hasil hitung siswa. Siswa: miliknya sendiri.
+     * Administrator/guru: wajib kirim siswa_id.
+     */
+    public function riwayat(Request $request)
+    {
+        $siswa = $this->resolveSiswa($request);
+
+        if (! $siswa) {
+            return response()->json(['message' => 'Data siswa tidak ditemukan.'], 404);
+        }
+
+        $riwayat = HasilRasionalisasi::with('programStudi:id,nama_prodi,jenjang')
+            ->where('siswa_id', $siswa->id)
+            ->when($request->filled('periode_id'), fn ($q) => $q->where('periode_id', $request->periode_id))
+            ->when($request->filled('pilihan_ke'), fn ($q) => $q->where('pilihan_ke', $request->pilihan_ke))
+            ->orderByDesc('tanggal_kalkulasi')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        return response()->json(['data' => $riwayat]);
+    }
+
+    /**
+     * Siswa target: siswa memakai datanya sendiri (siswa_id diabaikan),
+     * administrator/guru wajib mengirim siswa_id.
+     */
+    private function resolveSiswa(Request $request): ?Siswa
+    {
+        $user = $request->user();
+
+        if ($user->role === 'siswa') {
+            return Siswa::where('user_id', $user->id)->first();
+        }
+
+        if (in_array($user->role, ['administrator', 'guru'], true) && $request->filled('siswa_id')) {
+            return Siswa::find($request->siswa_id);
+        }
+
+        return null;
     }
 }
