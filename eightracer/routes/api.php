@@ -40,4 +40,3 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/filter-options', [AlumniController::class, 'filterOptions']);
         Route::get('/{id}', [AlumniController::class, 'show']);
     });
-});
