@@ -18,15 +18,34 @@ use Illuminate\Validation\Rule;
 use App\Services\PerguruanTinggiClassifier;
 
 class AlumniFormController extends Controller
-{    
+{
     private function getSiswa()
     {
         $user = Auth::user();
+
+        // Jika akun login adalah siswa, gunakan data siswanya sendiri.
         $siswa = Siswa::where('user_id', $user->id)->first();
-        if (! $siswa) {
-            throw ValidationException::withMessages(['user' => 'Akun ini bukan siswa.']);
+
+        if ($siswa) {
+            return $siswa;
         }
-        return $siswa;
+
+        // Jika akun Admin, gunakan siswa pertama sebagai data pengujian.
+        if (strtolower($user->role) === 'administrator') {
+            $siswa = Siswa::first();
+
+            if ($siswa) {
+                return $siswa;
+            }
+
+            throw ValidationException::withMessages([
+                'user' => 'Belum ada data siswa untuk pengujian.'
+            ]);
+        }
+
+        throw ValidationException::withMessages([
+            'user' => 'Akun ini bukan siswa.'
+        ]);
     }
 
     public function status(Request $request)
@@ -83,16 +102,16 @@ class AlumniFormController extends Controller
 
             // 2. Simpan Study Tracer (Skor UTBK diisi nanti di Step 2)
             $pilihan = is_numeric($validated['pilihan_ke']) ? (int)$validated['pilihan_ke'] : null;
-        if (! $perguruanTinggi) {
-            throw ValidationException::withMessages(['perguruan_tinggi_id' => 'Perguruan tinggi tidak valid.']);
-        }
-       
-        if (empty($perguruanTinggi->jenis_pt)) {
-            $jenisPt = PerguruanTinggiClassifier::classify($perguruanTinggi->nama_pt);
-            if ($jenisPt) {
-                $perguruanTinggi->update(['jenis_pt' => $jenisPt]);
+            if (! $perguruanTinggi) {
+                throw ValidationException::withMessages(['perguruan_tinggi_id' => 'Perguruan tinggi tidak valid.']);
             }
-        }
+
+            if (empty($perguruanTinggi->jenis_pt)) {
+                $jenisPt = PerguruanTinggiClassifier::classify($perguruanTinggi->nama_pt);
+                if ($jenisPt) {
+                    $perguruanTinggi->update(['jenis_pt' => $jenisPt]);
+                }
+            }
 
 
             $studyTracer = StudyTracer::updateOrCreate(
@@ -288,7 +307,9 @@ class AlumniFormController extends Controller
     public function submitStep2(Request $request)
     {
         $siswa = $this->getSiswa();
-        $studyTracer = StudyTracer::where('siswa_id', $siswa->id)->first();
+        $studyTracer = StudyTracer::where('siswa_id', $siswa->id)
+            ->latest('id')
+            ->first();
 
         if (! $studyTracer) {
             throw ValidationException::withMessages(['error' => 'Selesaikan Bagian 1 terlebih dahulu.']);
@@ -306,8 +327,21 @@ class AlumniFormController extends Controller
             'lampiran_prestasi' => 'nullable|string',
         ]);
 
+        logger()->info('DATA UTBK DITERIMA', [
+            'siswa_id' => $siswa->id,
+            'kpu' => $validated['kpu'] ?? null,
+            'kk' => $validated['kk'] ?? null,
+            'ppu' => $validated['ppu'] ?? null,
+            'kbm' => $validated['kbm'] ?? null,
+            'lbin_saintek' => $validated['lbin_saintek'] ?? null,
+            'lbin_soshum' => $validated['lbin_soshum'] ?? null,
+            'lbig' => $validated['lbig'] ?? null,
+            'pm' => $validated['pm'] ?? null,
+        ]);
+
         DB::transaction(function () use ($siswa, $studyTracer, $validated) {
-            // 1. Hitung Rata-rata UTBK (jika diisi)
+
+            // 1. Mengumpulkan skor UTBK
             $vals = array_filter([
                 $validated['kpu'] ?? 0,
                 $validated['kk'] ?? 0,
@@ -316,41 +350,45 @@ class AlumniFormController extends Controller
                 $validated['lbin_saintek'] ?? 0,
                 $validated['lbin_soshum'] ?? 0,
                 $validated['lbig'] ?? 0,
-                $validated['pm'] ?? 0
+                $validated['pm'] ?? 0,
             ], fn($v) => $v > 0);
 
-            $skorUtbk = null;
+            // 2. Menghitung dan menyimpan rata-rata UTBK
             if (count($vals) > 0) {
                 $skorUtbk = round(array_sum($vals) / count($vals), 5);
-                $studyTracer->update(['skor_utbk' => $skorUtbk]);
+
+                $studyTracer->skor_utbk = $skorUtbk;
+                $studyTracer->save();
             }
 
-            // 2. Simpan Rincian UTBK ke prestasi_murid
-            if ($skorUtbk !== null) {
-                $rincian = json_encode([
-                    'KPU' => $validated['kpu'] ?? 0,
-                    'KK' => $validated['kk'] ?? 0,
-                    'PPU' => $validated['ppu'] ?? 0,
-                    'KBM' => $validated['kbm'] ?? 0,
-                    'LBIN SAINTEK' => $validated['lbin_saintek'] ?? 0,
-                    'LBIN SOSHUM' => $validated['lbin_soshum'] ?? 0,
-                    'LBIG' => $validated['lbig'] ?? 0,
-                    'PM' => $validated['pm'] ?? 0
-                ]);
-                $prestasiUtbk = PrestasiMurid::updateOrCreate(
-                    ['siswa_id' => $siswa->id, 'nama_kompetisi' => 'RINCIAN SKOR UTBK'],
-                    ['jenis_prestasi' => 'Skor UTBK', 'bidang' => $rincian, 'status_verifikasi' => 'verified']
-                );
-                StudyTracerPrestasi::firstOrCreate(['study_tracer_id' => $studyTracer->id, 'prestasi_murid_id' => $prestasiUtbk->id]);
-            }
+            $studyTracer->refresh();
 
-            // 3. Simpan Lampiran Prestasi (teks)
+            logger()->info('PENYIMPANAN SKOR UTBK', [
+                'study_tracer_id' => $studyTracer->id,
+                'siswa_id' => $studyTracer->siswa_id,
+                'skor_utbk' => $studyTracer->skor_utbk,
+            ]);
+
+            // 3. Menyimpan prestasi yang diinput melalui form
             if (!empty($validated['lampiran_prestasi'])) {
+
                 $prestasiTeks = PrestasiMurid::updateOrCreate(
-                    ['siswa_id' => $siswa->id, 'nama_kompetisi' => 'PRESTASI LAINNYA'],
-                    ['jenis_prestasi' => 'Lainnya', 'bidang' => $validated['lampiran_prestasi'], 'status_verifikasi' => 'pending']
+                    [
+                        'siswa_id' => $siswa->id,
+                        'nama_kompetisi' => 'PRESTASI LAINNYA'
+                    ],
+                    [
+                        'jenis_prestasi' => 'Lainnya',
+                        'bidang' => $validated['lampiran_prestasi'],
+                        'status_verifikasi' => 'pending'
+                    ]
                 );
-                StudyTracerPrestasi::firstOrCreate(['study_tracer_id' => $studyTracer->id, 'prestasi_murid_id' => $prestasiTeks->id]);
+
+                // 4. Menghubungkan prestasi dengan study tracer
+                StudyTracerPrestasi::firstOrCreate([
+                    'study_tracer_id' => $studyTracer->id,
+                    'prestasi_murid_id' => $prestasiTeks->id
+                ]);
             }
         });
 
