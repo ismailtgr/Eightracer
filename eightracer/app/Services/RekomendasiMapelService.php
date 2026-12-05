@@ -2,22 +2,125 @@
 
 namespace App\Services;
 
+use App\Models\AsesmenKarakteristik;
 use App\Models\AsesmenMultipleIntelligence;
 use App\Models\AsesmenRiasec;
 use App\Models\MataPelajaran;
 use App\Models\MinatProdiSiswa;
 use App\Models\NilaiRapor;
+use App\Models\PilihanMapelSiswa;
 use App\Models\RekomendasiMapel;
 use App\Models\Siswa;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class RekomendasiMapelService
 {
-    private const BOBOT_PRODI  = 0.35;
-    private const BOBOT_NILAI  = 0.35;
-    private const BOBOT_RIASEC = 0.15;
-    private const BOBOT_MI     = 0.15;
+    private ?Collection $cachedMapelPilihan = null;
+
+    public const BOBOT_PRODI  = 0.35;
+    public const BOBOT_NILAI  = 0.35;
+    public const BOBOT_RIASEC = 0.15;
+    public const BOBOT_MI     = 0.15;
+
+    private const RIASEC_KODE_KE_DIMENSI = [
+        'R' => 'realistic',
+        'I' => 'investigative',
+        'A' => 'artistic',
+        'S' => 'social',
+        'E' => 'enterprising',
+        'C' => 'conventional',
+    ];
+
+    private const RIASEC_ALIAS = [
+        'r'            => 'realistic',
+        'realistic'    => 'realistic',
+        'realistik'    => 'realistic',
+        'i'            => 'investigative',
+        'investigative'=> 'investigative',
+        'investigatif' => 'investigative',
+        'a'            => 'artistic',
+        'artistic'     => 'artistic',
+        'artistik'     => 'artistic',
+        's'            => 'social',
+        'social'       => 'social',
+        'sosial'       => 'social',
+        'e'            => 'enterprising',
+        'enterprising' => 'enterprising',
+        'c'            => 'conventional',
+        'conventional' => 'conventional',
+        'konvensional' => 'conventional',
+    ];
+
+    private const MI_ALIAS = [
+        'logis_matematis' => [
+            'logis matematis', 'logis-matematis', 'logis_matematis',
+            'logical mathematical', 'logical-mathematical', 'matematis logis',
+            'logika matematika', 'numerik', 'matematis', 'logis', 'logical', 'math',
+        ],
+        'spasial' => [
+            'spasial', 'visual spasial', 'visual-spasial', 'visual_spasial',
+            'visual spatial', 'visual-spatial', 'spatial', 'ruang', 'visual',
+        ],
+        'linguistik' => [
+            'linguistik', 'verbal linguistik', 'verbal-linguistik', 'verbal_linguistik',
+            'verbal linguistic', 'verbal-linguistic', 'linguistic', 'bahasa', 'verbal',
+        ],
+        'musikal' => [
+            'musikal', 'musical', 'musik', 'irama',
+        ],
+        'kinestetik' => [
+            'kinestetik', 'bodily kinesthetic', 'bodily-kinesthetic',
+            'kinesthetic', 'jasmani', 'fisik', 'gerak', 'olahraga',
+        ],
+        'intrapersonal' => [
+            'intrapersonal', 'intra personal', 'diri',
+        ],
+        'interpersonal' => [
+            'interpersonal', 'inter personal', 'sosial',
+        ],
+        'naturalis' => [
+            'naturalis', 'naturalist', 'naturalistic', 'alam', 'lingkungan',
+        ],
+    ];
+
+    private const LABEL_MI_DISPLAY = [
+        'logis_matematis' => 'Logis-Matematis',
+        'spasial'         => 'Spasial',
+        'linguistik'      => 'Linguistik',
+        'musikal'         => 'Musikal',
+        'kinestetik'      => 'Kinestetik',
+        'interpersonal'   => 'Interpersonal',
+        'intrapersonal'   => 'Intrapersonal',
+        'naturalis'       => 'Naturalis',
+    ];
+
+    private const MAPEL_PRASYARAT_FASE_E = [
+        'matematika tingkat lanjut'       => 'Matematika',
+        'matematika dasar'                => 'Matematika',
+        'pjok'                            => 'Pendidikan Jasmani',
+        'bahasa inggris tingkat lanjut'   => 'Bahasa Inggris',
+        'bahasa indonesia tingkat lanjut' => 'Bahasa Indonesia',
+    ];
+
+    public const DAFTAR_RESMI_MAPEL_PILIHAN = [
+        'Matematika Tingkat Lanjut',
+        'Fisika',
+        'Informatika',
+        'Bahasa Jepang',
+        'Biologi',
+        'Kimia',
+        'Bahasa Inggris Tingkat Lanjut',
+        'Ekonomi',
+        'Sosiologi',
+        'Geografi',
+        'Bahasa Indonesia Tingkat Lanjut',
+        'Antropologi',
+        'PJOK',
+        'Matematika Dasar',
+        'Seni Budaya',
+    ];
 
     private const KURIKULUM_PRODI = [
         // === RUMPUN ILMU: HUMANIORA (1 - 5) ===
@@ -27,8 +130,8 @@ class RekomendasiMapelService
             'rumpun_ilmu'             => 'Humaniora',
             'keywords'                => ['seni', 'musik', 'tari', 'teater', 'karawitan', 'pedalangan', 'kriyah', 'seni rupa', 'film', 'televisi'],
             'mapel_kurikulum_resmi'   => 'Seni Budaya',
-            'mapel_pilihan_utama'     => ['Bahasa Indonesia Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut'],
-            'mapel_pilihan_pendukung' => ['Sosiologi', 'Bahasa Jepang'],
+            'mapel_pilihan_utama'     => ['Seni Budaya', 'Bahasa Indonesia Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut'],
+            'mapel_pilihan_pendukung' => ['Sosiologi', 'Bahasa Jepang', 'Antropologi'],
         ],
         [
             'no'                      => 2,
@@ -37,7 +140,7 @@ class RekomendasiMapelService
             'keywords'                => ['sejarah', 'arkeologi', 'museologi'],
             'mapel_kurikulum_resmi'   => 'Sejarah',
             'mapel_pilihan_utama'     => ['Sosiologi', 'Bahasa Indonesia Tingkat Lanjut'],
-            'mapel_pilihan_pendukung' => ['Geografi', 'Bahasa Inggris Tingkat Lanjut'],
+            'mapel_pilihan_pendukung' => ['Antropologi', 'Geografi', 'Bahasa Inggris Tingkat Lanjut'],
         ],
         [
             'no'                      => 3,
@@ -74,7 +177,7 @@ class RekomendasiMapelService
             'rumpun_ilmu'             => 'Ilmu Sosial',
             'keywords'                => ['sosiologi', 'antropologi', 'kesejahteraan sosial', 'hubungan internasional', 'ilmu politik', 'politik', 'pembangunan sosial', 'kriminologi', 'sosial'],
             'mapel_kurikulum_resmi'   => 'Sosiologi',
-            'mapel_pilihan_utama'     => ['Sosiologi'],
+            'mapel_pilihan_utama'     => ['Sosiologi', 'Antropologi'],
             'mapel_pilihan_pendukung' => ['Bahasa Inggris Tingkat Lanjut', 'Ekonomi', 'Bahasa Indonesia Tingkat Lanjut', 'Geografi'],
         ],
         [
@@ -84,7 +187,7 @@ class RekomendasiMapelService
             'keywords'                => ['ekonomi', 'ekonomi pembangunan', 'ekonomi islam', 'ekonomi syariah', 'ilmu ekonomi'],
             'mapel_kurikulum_resmi'   => 'Ekonomi dan/atau Matematika',
             'mapel_pilihan_utama'     => ['Ekonomi', 'Matematika Tingkat Lanjut'],
-            'mapel_pilihan_pendukung' => ['Sosiologi', 'Bahasa Inggris Tingkat Lanjut'],
+            'mapel_pilihan_pendukung' => ['Matematika Dasar', 'Sosiologi', 'Bahasa Inggris Tingkat Lanjut'],
         ],
         [
             'no'                      => 8,
@@ -105,7 +208,6 @@ class RekomendasiMapelService
             'mapel_pilihan_pendukung' => ['Biologi', 'Bahasa Inggris Tingkat Lanjut'],
         ],
 
-        // === RUMPUN ILMU: ILMU ALAM (10 - 16) ===
         [
             'no'                      => 10,
             'kelompok_prodi'          => 'Kimia',
@@ -251,8 +353,8 @@ class RekomendasiMapelService
             'rumpun_ilmu'             => 'Ilmu Terapan',
             'keywords'                => ['desain', 'dkv', 'desain komunikasi visual', 'desain interior', 'desain produk', 'animasi'],
             'mapel_kurikulum_resmi'   => 'Seni Budaya dan/atau Matematika',
-            'mapel_pilihan_utama'     => ['Matematika Tingkat Lanjut', 'Informatika'],
-            'mapel_pilihan_pendukung' => ['Bahasa Inggris Tingkat Lanjut', 'Ekonomi'],
+            'mapel_pilihan_utama'     => ['Seni Budaya', 'Matematika Tingkat Lanjut', 'Informatika'],
+            'mapel_pilihan_pendukung' => ['Matematika Dasar', 'Bahasa Inggris Tingkat Lanjut', 'Ekonomi'],
         ],
         [
             'no'                      => 26,
@@ -261,7 +363,7 @@ class RekomendasiMapelService
             'keywords'                => ['akuntansi', 'perpajakan', 'audit'],
             'mapel_kurikulum_resmi'   => 'Ekonomi',
             'mapel_pilihan_utama'     => ['Ekonomi'],
-            'mapel_pilihan_pendukung' => ['Matematika Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut', 'Sosiologi'],
+            'mapel_pilihan_pendukung' => ['Matematika Dasar', 'Matematika Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut', 'Sosiologi'],
         ],
         [
             'no'                      => 27,
@@ -467,7 +569,7 @@ class RekomendasiMapelService
             'rumpun_ilmu'             => 'Ilmu Terapan',
             'keywords'                => ['keolahragaan', 'ilmu keolahragaan', 'olahraga', 'kepelatihan olahraga', 'pendidikan jasmani'],
             'mapel_kurikulum_resmi'   => 'PJOK dan/atau Biologi',
-            'mapel_pilihan_utama'     => ['Biologi'],
+            'mapel_pilihan_utama'     => ['PJOK', 'Biologi'],
             'mapel_pilihan_pendukung' => ['Kimia', 'Sosiologi', 'Fisika'],
         ],
         [
@@ -575,6 +677,10 @@ class RekomendasiMapelService
         'Ekonomi'                         => ['enterprising', 'conventional'],
         'Sosiologi'                       => ['social', 'enterprising'],
         'Geografi'                        => ['investigative', 'realistic'],
+        'Antropologi'                     => ['investigative', 'social'],
+        'PJOK'                            => ['realistic', 'social'],
+        'Matematika Dasar'                => ['conventional', 'investigative'],
+        'Seni Budaya'                     => ['artistic', 'social'],
     ];
 
     private const MI_MAPEL = [
@@ -590,9 +696,13 @@ class RekomendasiMapelService
         'Ekonomi'                         => ['logis_matematis', 'interpersonal'],
         'Sosiologi'                       => ['interpersonal', 'linguistik'],
         'Geografi'                        => ['spasial', 'naturalis'],
+        'Antropologi'                     => ['interpersonal', 'linguistik'],
+        'PJOK'                            => ['kinestetik', 'interpersonal'],
+        'Matematika Dasar'                => ['logis_matematis'],
+        'Seni Budaya'                     => ['spasial', 'musikal'],
     ];
 
-    private const AKTIVITAS_MAPEL = [
+    public const AKTIVITAS_MAPEL = [
         'Matematika Tingkat Lanjut'       => 'latihan penyelesaian soal pembuktian kalkulus, eksplorasi pemodelan aljabar matriks, dan pendalaman soal analitis terstruktur',
         'Fisika'                          => 'latihan analisis soal mekanika-kelistrikan, simulasi eksperimen virtual, dan pendalaman penurunan rumus fisis',
         'Informatika'                     => 'latihan implementasi kode pemrograman mandiri dan eksplorasi modul praktikum di lab komputer',
@@ -604,45 +714,327 @@ class RekomendasiMapelService
         'Sosiologi'                       => 'telaah studi kasus fenomena sosial, penyusunan instrumen riset sosiologi, dan latihan penulisan esai kritis',
         'Geografi'                        => 'latihan pengolahan peta pada perangkat Sistem Informasi Geografis (SIG), analisis citra penginderaan jauh, dan studi kewilayahan',
         'Bahasa Indonesia Tingkat Lanjut' => 'latihan penulisan karya tulis ilmiah, penyuntingan naskah esai, dan telaah apresiasi sastra Nusantara',
+        'Antropologi'                     => 'telaah studi etnografi masyarakat, observasi keragaman budaya lokal, dan penyusunan catatan lapangan kualitatif',
+        'PJOK'                            => 'latihan kebugaran jasmani terukur, pendalaman teknik dasar olahraga, dan evaluasi prinsip kesehatan olahraga',
+        'Matematika Dasar'                => 'latihan soal aljabar terapan, aritmetika sosial, dan pemecahan masalah statistika kontekstual secara bertahap',
+        'Seni Budaya'                     => 'eksplorasi karya seni rupa/pertunjukan, latihan teknik komposisi estetika, dan apresiasi seni Nusantara',
     ];
 
+    public const DESKRIPSI_MAPEL_PILIHAN = [
+        'Matematika Tingkat Lanjut'       => 'Fokus pembelajaran mencakup analisis kalkulus lanjut, pemodelan aljabar linear, serta penalaran deduktif untuk pemecahan masalah sains dan rekayasa.',
+        'Fisika'                          => 'Fokus pembelajaran mencakup pemahaman prinsip mekanika, termodinamika, elektromagnetisme, dan fisika modern melalui pendekatan eksperimental dan matematis.',
+        'Informatika'                     => 'Fokus pembelajaran mencakup penguasaan komputasi tingkat lanjut dan pemecahan masalah secara terstruktur. Didukung oleh fondasi logika matematika dan literasi digital.',
+        'Bahasa Jepang'                   => 'Fokus pembelajaran mencakup penguasaan huruf Hiragana, Katakana, Kanji dasar, tata bahasa komunikasi, serta pemahaman budaya dan etos kerja masyarakat Jepang.',
+        'Biologi'                         => 'Fokus pembelajaran mencakup eksplorasi sistem kehidupan tingkat molekuler, seluler, genetika, fisiologi organisme, hingga bioteknologi modern dan kesehatan.',
+        'Kimia'                           => 'Fokus pembelajaran mencakup analisis struktur materi, termokimia, kesetimbangan reaksi, kimia organik, serta keterampilan praktikum analisis laboratorium.',
+        'Bahasa Inggris Tingkat Lanjut'   => 'Fokus pembelajaran mencakup penguasaan komunikasi akademik internasional, penulisan esai ilmiah, analisis teks kritis, dan kecakapan debat global.',
+        'Ekonomi'                         => 'Fokus pembelajaran mencakup mekanisme pasar makro-mikro, siklus akuntansi keuangan, kewirausahaan strategis, serta analisis kebijakan ekonomi dan bisnis.',
+        'Sosiologi'                       => 'Fokus pembelajaran mencakup kajian struktur sosial, dinamika kelompok, resolusi konflik, perubahan sosial di era digital, dan metodologi riset sosial.',
+        'Geografi'                        => 'Fokus pembelajaran mencakup analisis spasial kewilayahan, pemetaan Sistem Informasi Geografis (SIG), penginderaan jauh, serta mitigasi bencana dan lingkungan.',
+        'Bahasa Indonesia Tingkat Lanjut' => 'Fokus pembelajaran mencakup kemahiran literasi tingkat tinggi, penulisan karya tulis ilmiah, retorika publik, serta apresiasi dan kritik sastra Indonesia.',
+        'Antropologi'                     => 'Fokus pembelajaran mencakup kajian kebudayaan manusia, etnografi, keragaman sosial-budaya, serta dinamika perubahan masyarakat lokal dan global.',
+        'PJOK'                            => 'Fokus pembelajaran mencakup pengembangan kebugaran jasmani, teknik olahraga prestasi, fisiologi gerak, serta manajemen kesehatan dan gaya hidup aktif.',
+        'Matematika Dasar'                => 'Fokus pembelajaran mencakup penguatan konsep aljabar terapan, aritmetika sosial, statistika dasar, serta pemecahan masalah numerik kontekstual.',
+        'Seni Budaya'                     => 'Fokus pembelajaran mencakup apresiasi dan penciptaan karya seni rupa, musik, tari, maupun teater berbasis kearifan lokal dan ekspresi kreatif modern.',
+    ];
+
+    public const TOPIK_UTAMA_MAPEL_PILIHAN = [
+        'Matematika Tingkat Lanjut'       => ['Kalkulus & Limit', 'Aljabar Matriks', 'Geometri Analitik', 'Statistika Inferensial'],
+        'Fisika'                          => ['Mekanika Klasik', 'Listrik & Magnet', 'Termodinamika', 'Fisika Modern'],
+        'Informatika'                     => ['Algoritma Lanjut', 'RPL', 'Sistem Basis Data', 'Jaringan Komputer'],
+        'Bahasa Jepang'                   => ['Hiragana & Katakana', 'Kanji Dasar', 'Tata Bahasa (Bunpou)', 'Percakapan (Kaiwa)'],
+        'Biologi'                         => ['Biologi Sel & Molekuler', 'Genetika & Hereditas', 'Fisiologi Organ', 'Bioteknologi'],
+        'Kimia'                           => ['Stoikiometri Reaksi', 'Termokimia', 'Kesetimbangan Kimia', 'Kimia Organik'],
+        'Bahasa Inggris Tingkat Lanjut'   => ['Academic Writing', 'Critical Reading', 'Public Speaking & Debate', 'Literature Analysis'],
+        'Ekonomi'                         => ['Ekonomi Mikro & Makro', 'Akuntansi Perusahaan', 'Manajemen Keuangan', 'Kebijakan Fiskal & Moneter'],
+        'Sosiologi'                       => ['Struktur & Stratifikasi', 'Perubahan Sosial', 'Resolusi Konflik', 'Riset Sosial'],
+        'Geografi'                        => ['Sistem Informasi Geografis', 'Penginderaan Jauh', 'Dinamika Geosfer', 'Tata Ruang Wilayah'],
+        'Bahasa Indonesia Tingkat Lanjut' => ['Penulisan Karya Ilmiah', 'Kajian Sastra Nusantara', 'Jurnalistik & Esai', 'Retorika & Penyuntingan'],
+        'Antropologi'                     => ['Etnografi & Kebudayaan', 'Keragaman Sosial-Budaya', 'Sistem Kepercayaan & Adat', 'Perubahan Budaya Global'],
+        'PJOK'                            => ['Kebugaran Jasmani', 'Fisiologi & Anatomi Gerak', 'Teknik Olahraga Prestasi', 'Kesehatan & Gizi Olahraga'],
+        'Matematika Dasar'                => ['Aljabar Terapan', 'Statistika & Peluang Dasar', 'Aritmetika Sosial', 'Pemodelan Numerik Dasar'],
+        'Seni Budaya'                     => ['Seni Rupa & Desain', 'Apresiasi Seni Musik', 'Seni Tari & Pertunjukan', 'Karya Kreatif Nusantara'],
+    ];
+
+    private const PETA_PROFESI_KE_KELOMPOK = [
+        'dokter gigi'      => 37,
+        'dokter hewan'     => 38,
+        'dokter'           => 36,
+        'spesialis'        => 36,
+        'bedah'            => 36,
+        'apoteker'         => 39,
+        'farmasi'          => 39,
+        'perawat'          => 43,
+        'ners'             => 43,
+        'bidan'            => 42,
+        'gizi'             => 40,
+        'nutrisionis'      => 40,
+        'fisioterapis'     => 44,
+        'radiolog'         => 44,
+        'tenaga medis'     => 36,
+        'kesehatan'        => 44,
+        // Komputer & Teknologi
+        'programmer'       => 17,
+        'developer'        => 17,
+        'software'         => 17,
+        'game'             => 17,
+        'gamer'            => 17,
+        'coding'           => 17,
+        'hacker'           => 17,
+        'cyber'            => 17,
+        'data scientist'   => 57,
+        'data analyst'     => 57,
+        'it'               => 17,
+        // Teknik & Arsitektur
+        'arsitek'          => 23,
+        'insinyur'         => 33,
+        'engineer'         => 33,
+        'teknisi'          => 33,
+        'pertambangan'     => 33,
+        'perminyakan'      => 33,
+        'pertamina'        => 33,
+        'freeport'         => 33,
+        'pilot'            => 51,
+        'penerbang'        => 51,
+        'masinis'          => 51,
+        'nahkoda'          => 51,
+        'pelaut'           => 51,
+        // Bisnis, Ekonomi, & Manajemen
+        'pengusaha'        => 30,
+        'wirausaha'        => 30,
+        'wiraswasta'       => 30,
+        'pebisnis'         => 30,
+        'entrepreneur'     => 30,
+        'ceo'              => 27,
+        'direktur'         => 27,
+        'manajer'          => 27,
+        'ekonom'           => 7,
+        'bankir'           => 27,
+        'pegawai bank'     => 27,
+        'akuntan'          => 26,
+        'auditor'          => 26,
+        'pajak'            => 26,
+        'bea cukai'        => 26,
+        'bumn'             => 27,
+        'investor'         => 7,
+        'trader'           => 7,
+        // Hukum, Sosial, Politik, & Pertahanan
+        'hakim'            => 46,
+        'jaksa'            => 46,
+        'pengacara'        => 46,
+        'advokat'          => 46,
+        'notaris'          => 46,
+        'polisi'           => 47,
+        'polri'            => 47,
+        'akpol'            => 47,
+        'tni'              => 47,
+        'tentara'          => 47,
+        'akmil'            => 47,
+        'militer'          => 47,
+        'pramugari'        => 50,
+        'pramugara'        => 50,
+        'diplomat'         => 6,
+        'duta besar'       => 6,
+        'menteri'          => 48,
+        'presiden'         => 48,
+        'gubernur'         => 48,
+        'bupati'           => 48,
+        'walikota'         => 48,
+        'politisi'         => 6,
+        'pns'              => 48,
+        'asn'              => 48,
+        // Psikologi, Pendidikan, Komunikasi, Seni, Bahasa, Olahraga
+        'psikolog'         => 9,
+        'psikiater'        => 36,
+        'konselor'         => 9,
+        'guru'             => 32,
+        'dosen'            => 32,
+        'pendidik'         => 32,
+        'wartawan'         => 31,
+        'jurnalis'         => 31,
+        'presenter'        => 31,
+        'content creator'  => 31,
+        'youtuber'         => 31,
+        'influencer'       => 31,
+        'desainer'         => 25,
+        'animator'         => 25,
+        'ilustrator'       => 25,
+        'fotografer'       => 1,
+        'videografer'      => 1,
+        'sutradara'        => 1,
+        'aktor'            => 1,
+        'aktris'           => 1,
+        'artis'            => 1,
+        'musisi'           => 1,
+        'penyanyi'         => 1,
+        'pelukis'          => 1,
+        'seniman'          => 1,
+        'penulis'          => 4,
+        'novelis'          => 4,
+        'sastrawan'        => 4,
+        'penerjemah'       => 3,
+        'translator'       => 3,
+        'jepang'           => 4,
+        'atlet'            => 49,
+        'olahraga'         => 49,
+        'pemain bola'      => 49,
+        'sepak bola'       => 49,
+        'basket'           => 49,
+        'voli'             => 49,
+        'bulu tangkis'     => 49,
+        'badminton'        => 49,
+        'renang'           => 49,
+        'chef'             => 56,
+        'koki'             => 56,
+        'kuliner'          => 56,
+        'ilmuwan'          => 15,
+        'peneliti'         => 13,
+        'astronom'         => 16,
+    ];
+
+    public function ambilMinatAtauCitaCita(Siswa $siswa): Collection
+    {
+        $minatProdi = $siswa->relationLoaded('minatProdi')
+            ? $siswa->minatProdi->sortBy('prioritas')->values()
+            : MinatProdiSiswa::where('siswa_id', $siswa->id)->orderBy('prioritas')->get();
+
+        if ($minatProdi->isNotEmpty()) {
+            return $minatProdi;
+        }
+
+        $virtual = collect();
+        $citaList = $siswa->relationLoaded('citaCita')
+            ? $siswa->citaCita
+            : $siswa->citaCita()->get();
+
+        foreach ($citaList as $idx => $cita) {
+            $namaCita = trim((string) ($cita->nama_cita_cita ?? ''));
+            if ($namaCita !== '' && $namaCita !== '-') {
+                $virtual->push((object) [
+                    'prioritas'        => $virtual->count() + 1,
+                    'nama_prodi'       => $namaCita,
+                    'perguruan_tinggi' => null,
+                ]);
+            }
+        }
+
+        if ($virtual->count() < 2) {
+            $hobiList = $siswa->relationLoaded('hobi')
+                ? $siswa->hobi
+                : $siswa->hobi()->get();
+
+            foreach ($hobiList as $hobi) {
+                $namaHobi = trim((string) ($hobi->nama_hobi ?? ''));
+                if ($namaHobi !== '' && $namaHobi !== '-' && $virtual->count() < 2) {
+                    $virtual->push((object) [
+                        'prioritas'        => $virtual->count() + 1,
+                        'nama_prodi'       => $namaHobi,
+                        'perguruan_tinggi' => null,
+                    ]);
+                }
+            }
+        }
+
+        return $virtual;
+    }
+
     /**
-     * Memetakan daftar minat prodi siswa ke aturan Kurikulum Merdeka (59 Kelompok Prodi).
+     * Memecah teks minat prodi (mis. "Teknik Informatika (UB), Sistem Informasi (ITS)")
+     * menjadi daftar pasangan [prioritas, nama_prodi, perguruan_tinggi] yang bersih.
      */
+    private function ekstrakDaftarMinatProdi(Collection $minatProdi): array
+    {
+        $daftar = [];
+        $urutan = 1;
+
+        foreach ($minatProdi as $mp) {
+            $rawNama = trim((string) ($mp->nama_prodi ?? ''));
+            if ($rawNama === '' || $rawNama === '-') {
+                continue;
+            }
+
+            $ptBawaan = isset($mp->perguruan_tinggi) && trim((string) $mp->perguruan_tinggi) !== ''
+                ? trim((string) $mp->perguruan_tinggi)
+                : null;
+            $prioritasAwal = isset($mp->prioritas) && (int) $mp->prioritas > 0
+                ? (int) $mp->prioritas
+                : $urutan;
+
+            // Pisahkan hanya tanda pemisah di luar tanda kurung agar "(UB, ITS)" tidak terpotong
+            $bagianList = preg_split('/[,;\n]+(?![^(]*\))/', $rawNama) ?: [$rawNama];
+            $dipisahBanyak = count(array_filter(array_map('trim', $bagianList))) > 1;
+
+            foreach ($bagianList as $bagian) {
+                $teks = trim($bagian);
+                if ($teks === '' || $teks === '-') {
+                    continue;
+                }
+
+                [$namaProdiBersih, $ptTerekstrak] = $this->pisahkanProdiDanPerguruanTinggi($teks);
+                if ($namaProdiBersih === '') {
+                    continue;
+                }
+
+                $daftar[] = [
+                    'prioritas'        => $dipisahBanyak ? $urutan : $prioritasAwal,
+                    'nama_prodi'       => $namaProdiBersih,
+                    'perguruan_tinggi' => $ptTerekstrak ?? $ptBawaan,
+                ];
+                $urutan++;
+            }
+        }
+
+        return $daftar;
+    }
+
+    private function pisahkanProdiDanPerguruanTinggi(string $teks): array
+    {
+        $teks = trim($teks);
+        $namaProdi = $teks;
+        $pt = null;
+
+        if (preg_match('/^(.+?)\s*\(([^)]+)\)\s*$/u', $teks, $m)) {
+            $namaProdi = trim($m[1]);
+            $pt = trim($m[2]);
+        } elseif (preg_match('/^(.+?)\s+-\s+(.+)$/u', $teks, $m)) {
+            $namaProdi = trim($m[1]);
+            $pt = trim($m[2]);
+        }
+
+        $namaProdi = preg_replace('/\b(?:universitas|institut|politeknik|sekolah tinggi|uin|iain)\b.*$/iu', '', $namaProdi);
+        $namaProdi = trim($namaProdi, " \t\n\r\0\x0B,-()");
+
+        return [$namaProdi, $pt !== '' ? $pt : null];
+    }
+
     public function petakanMinatProdiKeKurikulum(Collection $minatProdi): array
     {
         $hasil = [];
+        $kurikulumByNo = [];
+        foreach (self::KURIKULUM_PRODI as $item) {
+            $kurikulumByNo[$item['no']] = $item;
+        }
 
-        foreach ($minatProdi as $mp) {
-            $namaProdiLower = strtolower(trim((string) $mp->nama_prodi));
+        $daftarProdi = $this->ekstrakDaftarMinatProdi($minatProdi);
+
+        foreach ($daftarProdi as $mp) {
+            $namaProdiClean = $mp['nama_prodi'];
+            $namaProdiLower = strtolower(trim(preg_replace('/^(?:program studi|prodi|jurusan)\s+/i', '', $namaProdiClean)));
             $cocok = null;
 
-            // Cek khusus Pendidikan (No. 32) dengan mata pelajaran spesifik
             if (str_contains($namaProdiLower, 'pendidikan') && !str_contains($namaProdiLower, 'pendidikan dokter')) {
                 $cocok = $this->petakanProdiPendidikan($namaProdiLower);
             }
 
             if (!$cocok) {
-                // Urutkan keyword terpanjang lebih dulu agar "kedokteran gigi" cocok sebelum "kedokteran"
-                $bestScore = 0;
-                foreach (self::KURIKULUM_PRODI as $aturan) {
-                    foreach ($aturan['keywords'] as $kw) {
-                        if (str_contains($namaProdiLower, $kw)) {
-                            $len = strlen($kw);
-                            if ($len > $bestScore) {
-                                $bestScore = $len;
-                                $cocok     = $aturan;
-                            }
-                        }
-                    }
-                }
+                $cocok = $this->cariKelompokKurikulumTerbaik($namaProdiLower, $kurikulumByNo);
             }
 
             if ($cocok) {
                 $hasil[] = [
-                    'prioritas'               => (int) $mp->prioritas,
-                    'nama_prodi_siswa'        => $mp->nama_prodi,
-                    'perguruan_tinggi'        => $mp->perguruan_tinggi,
+                    'prioritas'               => (int) $mp['prioritas'],
+                    'nama_prodi_siswa'        => $namaProdiClean,
+                    'perguruan_tinggi'        => $mp['perguruan_tinggi'],
                     'no_kelompok_kurikulum'   => $cocok['no'],
                     'kelompok_prodi'          => $cocok['kelompok_prodi'],
                     'rumpun_ilmu'             => $cocok['rumpun_ilmu'],
@@ -652,11 +1044,11 @@ class RekomendasiMapelService
                 ];
             } else {
                 $hasil[] = [
-                    'prioritas'               => (int) $mp->prioritas,
-                    'nama_prodi_siswa'        => $mp->nama_prodi,
-                    'perguruan_tinggi'        => $mp->perguruan_tinggi,
+                    'prioritas'               => (int) $mp['prioritas'],
+                    'nama_prodi_siswa'        => $namaProdiClean,
+                    'perguruan_tinggi'        => $mp['perguruan_tinggi'],
                     'no_kelompok_kurikulum'   => null,
-                    'kelompok_prodi'          => 'Umum / Lintas Disiplin',
+                    'kelompok_prodi'          => 'Belum Terpetakan',
                     'rumpun_ilmu'             => 'Umum',
                     'mapel_kurikulum_resmi'   => 'Menyesuaikan profil akademik siswa',
                     'mapel_pilihan_utama'     => [],
@@ -666,6 +1058,58 @@ class RekomendasiMapelService
         }
 
         return $hasil;
+    }
+
+    private function cariKelompokKurikulumTerbaik(string $namaProdiLower, array $kurikulumByNo): ?array
+    {
+
+        $bestScore = 0;
+        $cocok = null;
+        foreach (self::KURIKULUM_PRODI as $aturan) {
+            foreach ($aturan['keywords'] as $kw) {
+                if (preg_match('/\b' . preg_quote($kw, '/') . '\b/u', $namaProdiLower)) {
+                    $len = strlen($kw);
+                    if ($len > $bestScore) {
+                        $bestScore = $len;
+                        $cocok     = $aturan;
+                    }
+                }
+            }
+        }
+
+        if ($cocok) {
+            return $cocok;
+        }
+
+        $bestScore = 0;
+        foreach (self::KURIKULUM_PRODI as $aturan) {
+            foreach ($aturan['keywords'] as $kw) {
+                if (str_contains($namaProdiLower, $kw)) {
+                    $len = strlen($kw);
+                    if ($len > $bestScore) {
+                        $bestScore = $len;
+                        $cocok     = $aturan;
+                    }
+                }
+            }
+        }
+
+        if ($cocok) {
+            return $cocok;
+        }
+
+        $bestProfesiLen = 0;
+        foreach (self::PETA_PROFESI_KE_KELOMPOK as $kataProfesi => $noKelompok) {
+            if (preg_match('/\b' . preg_quote($kataProfesi, '/') . '\b/u', $namaProdiLower)) {
+                $len = strlen($kataProfesi);
+                if ($len > $bestProfesiLen && isset($kurikulumByNo[$noKelompok])) {
+                    $bestProfesiLen = $len;
+                    $cocok          = $kurikulumByNo[$noKelompok];
+                }
+            }
+        }
+
+        return $cocok;
     }
 
     private function petakanProdiPendidikan(string $namaProdiLower): array
@@ -715,8 +1159,77 @@ class RekomendasiMapelService
         ];
     }
 
+    private function ambilDaftarMapelPilihan(): Collection
+    {
+        if ($this->cachedMapelPilihan !== null) {
+            return $this->cachedMapelPilihan;
+        }
+
+        $mapelPilihan = MataPelajaran::where('tersedia_sebagai_pilihan', true)
+            ->whereIn('nama_mapel', self::DAFTAR_RESMI_MAPEL_PILIHAN)
+            ->get();
+
+        if ($mapelPilihan->isEmpty()) {
+            $mapelPilihan = MataPelajaran::where('tersedia_sebagai_pilihan', true)->get();
+        }
+
+        $this->cachedMapelPilihan = $mapelPilihan;
+        return $this->cachedMapelPilihan;
+    }
+
     /**
-     * Generate atau update draf rekomendasi mapil untuk satu siswa.
+     * Generate atau update draf rekomendasi mapel untuk seluruh siswa secara batch.
+     */
+    public function generateUntukSemuaSiswa(?string $tahunAjaran = null, bool $forceDraft = false): array
+    {
+        ini_set('max_execution_time', '300');
+        set_time_limit(300);
+
+        $tahunAjaran = $tahunAjaran ?: (date('Y') . '/' . ((int) date('Y') + 1));
+        $diproses    = 0;
+        $dilewati    = 0;
+
+        $daftarSiswa = Siswa::with([
+            'riwayatKelas.kelas',
+            'nilaiRapor' => fn ($q) => $q->where('semester', 1)->with('mataPelajaran'),
+            'asesmenRiasec',
+            'asesmenMultipleIntelligence',
+            'asesmenKarakteristik',
+            'minatProdi',
+            'citaCita',
+            'hobi',
+            'rekomendasiMapel',
+        ])->get();
+
+        DB::transaction(function () use ($daftarSiswa, $tahunAjaran, $forceDraft, &$diproses, &$dilewati) {
+            foreach ($daftarSiswa as $siswa) {
+                $rekAda   = $siswa->rekomendasiMapel->where('tahun_ajaran', $tahunAjaran);
+                $terkunci = $rekAda->whereIn('status', ['dikunci', 'diterbitkan'])->isNotEmpty();
+
+                if ($terkunci) {
+                    $dilewati++;
+                    continue;
+                }
+
+                if (!$forceDraft && $rekAda->count() >= 4) {
+                    $dilewati++;
+                    continue;
+                }
+
+                $this->generate($siswa, $tahunAjaran, false);
+                $diproses++;
+            }
+        });
+
+        return [
+            'diproses' => $diproses,
+            'dilewati' => $dilewati,
+        ];
+    }
+
+    /**
+     * Generate atau update draf rekomendasi mapel untuk satu siswa.
+     * Data rekomendasi yang sudah disetujui/dikunci Guru BK tidak pernah ditimpa.
      *
      * @return Collection<int,RekomendasiMapel>
      */
@@ -724,12 +1237,17 @@ class RekomendasiMapelService
     {
         $tahunAjaran = $tahunAjaran ?: (date('Y') . '/' . ((int) date('Y') + 1));
 
-        $sudahDikunci = RekomendasiMapel::where('siswa_id', $siswa->id)
-            ->where('tahun_ajaran', $tahunAjaran)
-            ->whereIn('status', ['dikunci', 'diterbitkan'])
-            ->exists();
+        $sudahDikunci = $siswa->relationLoaded('rekomendasiMapel')
+            ? $siswa->rekomendasiMapel
+                ->where('tahun_ajaran', $tahunAjaran)
+                ->whereIn('status', ['dikunci', 'diterbitkan'])
+                ->isNotEmpty()
+            : RekomendasiMapel::where('siswa_id', $siswa->id)
+                ->where('tahun_ajaran', $tahunAjaran)
+                ->whereIn('status', ['dikunci', 'diterbitkan'])
+                ->exists();
 
-        if ($sudahDikunci && !$force) {
+        if ($sudahDikunci) {
             return RekomendasiMapel::with('mataPelajaran')
                 ->where('siswa_id', $siswa->id)
                 ->where('tahun_ajaran', $tahunAjaran)
@@ -737,80 +1255,250 @@ class RekomendasiMapelService
                 ->get();
         }
 
-        $mapelPilihan   = MataPelajaran::where('tersedia_sebagai_pilihan', true)->get();
-        $nilaiMap       = $this->buildNilaiMap($siswa->id);
-        $riasec         = AsesmenRiasec::where('siswa_id', $siswa->id)->latest('id')->first();
-        $miRecords      = AsesmenMultipleIntelligence::where('siswa_id', $siswa->id)->get()->keyBy('jenis_kecerdasan');
-        $minatProdi     = MinatProdiSiswa::where('siswa_id', $siswa->id)->orderBy('prioritas')->get();
-        $petaKurikulum  = $this->petakanMinatProdiKeKurikulum($minatProdi);
+        $perhitungan = $this->hitungRekomendasiDetail($siswa);
+        $todayStr    = Carbon::today()->format('Y-m-d');
+        $draftRows   = [];
+        $mapelById   = [];
 
-        $rekomendasi = collect();
+        foreach ($perhitungan as $item) {
+            /** @var MataPelajaran $mapel */
+            $mapel = $item['mapel'];
+            $mapelById[$mapel->id] = $mapel;
 
-        foreach ($mapelPilihan as $mapel) {
-            $skorNilai  = $this->skorDariNilai($mapel, $nilaiMap);
-            $skorRiasec = $this->skorDariRiasec($mapel, $riasec);
-            $skorMi     = $this->skorDariMi($mapel, $miRecords);
-            $infoProdi  = $this->evaluasiKurikulumProdi($mapel->nama_mapel, $petaKurikulum);
-            $skorProdi  = $infoProdi['skor'];
-
-            $skorDasar =
-                ($skorProdi  * self::BOBOT_PRODI) +
-                ($skorNilai  * self::BOBOT_NILAI) +
-                ($skorRiasec * self::BOBOT_RIASEC) +
-                ($skorMi     * self::BOBOT_MI);
-
-            // Afirmasi Kurikulum Merdeka: jika mapel merupakan Mapel Pendukung Utama
-            // untuk Prodi Pilihan 1 (misal Biologi & Kimia pada Kedokteran), berikan bonus
-            // afirmasi agar mapel wajib kurikulum selalu berada di Paket 4 Teratas.
-            $bonusKurikulum = match ($infoProdi['peran']) {
-                'utama_pilihan_1_dan_2' => 6.0,
-                'utama_pilihan_1'       => 5.0,
-                'utama_pilihan_2'       => 3.0,
-                'pendukung_rumpun'      => 1.5,
-                default                 => 0.0,
-            };
-
-            $skorTotal = round(min(100.0, $skorDasar + $bonusKurikulum), 2);
-
-            $tingkat        = $this->tentukanTingkat($skorTotal);
-            $alasan         = $this->buatAlasan($mapel->nama_mapel, $skorNilai, $skorRiasec, $skorMi, $skorProdi, $tingkat, $infoProdi['keterangan']);
-            $probabilitas   = $skorTotal;
-            $alokasiJam     = $this->buatRekomendasiAlokasiJam($mapel->nama_mapel, $skorTotal);
-            $fokusPenguatan = $this->buatFokusPenguatanMateri($mapel->nama_mapel, $skorTotal);
-            $evaluasi       = $this->buatCatatanEvaluasiAkademik($mapel->nama_mapel, $skorTotal, $skorNilai, $skorProdi, $infoProdi['keterangan']);
-
-            $rec = RekomendasiMapel::updateOrCreate(
-                [
-                    'siswa_id'          => $siswa->id,
-                    'mata_pelajaran_id' => $mapel->id,
-                    'tahun_ajaran'      => $tahunAjaran,
-                ],
-                [
-                    'skor_rekomendasi'          => $skorTotal,
-                    'tingkat_rekomendasi'       => $tingkat,
-                    'alasan_rekomendasi'        => $alasan,
-                    'tanggal_rekomendasi'       => Carbon::today()->format('Y-m-d'),
-                    'status'                    => 'draft',
-                    'probabilitas_penguasaan'   => $probabilitas,
-                    'strategi_belajar'          => $alokasiJam,
-                    'fokus_penguatan_materi'    => $fokusPenguatan,
-                    'catatan_evaluasi_akademik' => $evaluasi,
-                ]
-            );
-
-            $rekomendasi->push($rec);
+            $draftRows[] = [
+                'siswa_id'                  => $siswa->id,
+                'mata_pelajaran_id'         => $mapel->id,
+                'tahun_ajaran'              => $tahunAjaran,
+                'skor_rekomendasi'          => $item['skor_akhir'],
+                'tingkat_rekomendasi'       => $item['tingkat_rekomendasi'],
+                'alasan_rekomendasi'        => $item['alasan_rekomendasi'],
+                'tanggal_rekomendasi'       => $todayStr,
+                'status'                    => 'draft',
+                'probabilitas_penguasaan'   => $item['skor_akhir'],
+                'strategi_belajar'          => $item['strategi_belajar'],
+                'fokus_penguatan_materi'    => $item['fokus_penguatan_materi'],
+                'catatan_evaluasi_akademik' => $item['catatan_evaluasi_akademik'],
+            ];
         }
 
-        return $rekomendasi->sortByDesc('skor_rekomendasi')->values();
+        $rekomendasi = $this->simpanDrafRekomendasi($siswa, $tahunAjaran, $draftRows, $mapelById);
+        $terurut     = $rekomendasi->sortByDesc('skor_rekomendasi')->values();
+
+        // Seleksi Paket Optimal tepat 4 Mata Pelajaran Pilihan tertinggi dan simpan ke pilihan_mapel_siswa
+        $this->sinkronkanPaket4MapelOptimal($siswa, $terurut->take(4), $tahunAjaran, 'direkomendasikan');
+
+        return $terurut;
+    }
+
+    public function hitungRekomendasiDetail(Siswa $siswa): array
+    {
+        $mapelPilihan  = $this->ambilDaftarMapelPilihan();
+        $nilaiMap      = $this->buildNilaiMapFromSiswa($siswa);
+        $riasec        = $siswa->relationLoaded('asesmenRiasec')
+            ? $siswa->asesmenRiasec->last()
+            : AsesmenRiasec::where('siswa_id', $siswa->id)->latest('id')->first();
+        $karakteristik = $siswa->relationLoaded('asesmenKarakteristik')
+            ? $siswa->asesmenKarakteristik->last()
+            : AsesmenKarakteristik::where('siswa_id', $siswa->id)->latest('id')->first();
+        $miRecords     = $siswa->relationLoaded('asesmenMultipleIntelligence')
+            ? $siswa->asesmenMultipleIntelligence
+            : AsesmenMultipleIntelligence::where('siswa_id', $siswa->id)->get();
+        $minatList     = $siswa->relationLoaded('minatProdi')
+            ? $siswa->minatProdi->sortBy('prioritas')->values()
+            : MinatProdiSiswa::where('siswa_id', $siswa->id)->orderBy('prioritas')->get();
+
+        $petaKurikulum = $this->petakanMinatProdiKeKurikulum($minatList);
+        $hasil         = [];
+
+        foreach ($mapelPilihan as $mapel) {
+            $infoProdi  = $this->evaluasiKurikulumProdi($mapel->nama_mapel, $petaKurikulum);
+            $infoNilai  = $this->evaluasiNilaiSiswa($mapel, $nilaiMap);
+            $infoRiasec = $this->evaluasiRiasecSiswa($mapel, $riasec, $karakteristik);
+            $infoMi     = $this->evaluasiMiSiswa($mapel, $miRecords, $karakteristik);
+
+            $wsm        = $this->hitungSkorWsm($infoProdi, $infoNilai, $infoRiasec, $infoMi);
+            $skorTotal  = $wsm['skor_akhir'];
+            $tingkat    = $this->tentukanTingkat($skorTotal);
+            $alasan     = $this->buatAlasanDariKonteks(
+                $mapel->nama_mapel,
+                $infoProdi,
+                $infoNilai,
+                $infoRiasec,
+                $infoMi,
+                $wsm,
+                $tingkat
+            );
+            $alokasiJam     = $this->buatRekomendasiAlokasiJam($mapel->nama_mapel, $skorTotal);
+            $fokusPenguatan = $this->buatFokusPenguatanMateri($mapel->nama_mapel, $skorTotal);
+            $evaluasi       = $this->buatCatatanEvaluasiAkademik(
+                $mapel->nama_mapel,
+                $skorTotal,
+                $infoNilai['skor'],
+                $infoProdi['skor'],
+                $infoProdi['keterangan']
+            );
+
+            $hasil[] = [
+                'mapel'                     => $mapel,
+                'nama_mapel'                => $mapel->nama_mapel,
+                'info_prodi'                => $infoProdi,
+                'info_nilai'                => $infoNilai,
+                'info_riasec'               => $infoRiasec,
+                'info_mi'                   => $infoMi,
+                'wsm'                       => $wsm,
+                'skor_akhir'                => $skorTotal,
+                'tingkat_rekomendasi'       => $tingkat,
+                'alasan_rekomendasi'        => $alasan,
+                'strategi_belajar'          => $alokasiJam,
+                'fokus_penguatan_materi'    => $fokusPenguatan,
+                'catatan_evaluasi_akademik' => $evaluasi,
+            ];
+        }
+
+        usort($hasil, fn ($a, $b) => $b['skor_akhir'] <=> $a['skor_akhir']);
+
+        return $hasil;
+    }
+
+    /**
+     * Menyimpan draf rekomendasi tanpa duplikasi baris meskipun tabel rekomendasi_mapel tidak memiliki unique index.
+     *
+     * @return Collection<int,RekomendasiMapel>
+     */
+    private function simpanDrafRekomendasi(Siswa $siswa, string $tahunAjaran, array $draftRows, array $mapelById): Collection
+    {
+        if (empty($draftRows)) {
+            return collect();
+        }
+
+        return DB::transaction(function () use ($siswa, $tahunAjaran, $draftRows, $mapelById) {
+            $existingDrafts = RekomendasiMapel::where('siswa_id', $siswa->id)
+                ->where('tahun_ajaran', $tahunAjaran)
+                ->whereNotIn('status', ['dikunci', 'diterbitkan'])
+                ->orderBy('id')
+                ->get()
+                ->groupBy('mata_pelajaran_id');
+
+            $saved   = collect();
+            $keptIds = [];
+
+            foreach ($draftRows as $payload) {
+                $mapelId = $payload['mata_pelajaran_id'];
+                $group   = $existingDrafts->get($mapelId);
+
+                if ($group && $group->isNotEmpty()) {
+                    $model = $group->first();
+                    $model->update($payload);
+
+                    $duplicateIds = $group->slice(1)->pluck('id')->all();
+                    if (!empty($duplicateIds)) {
+                        RekomendasiMapel::whereIn('id', $duplicateIds)->delete();
+                    }
+                } else {
+                    $model = RekomendasiMapel::create($payload);
+                }
+
+                $keptIds[] = $model->id;
+                if (isset($mapelById[$mapelId])) {
+                    $model->setRelation('mataPelajaran', $mapelById[$mapelId]);
+                }
+                $saved->push($model);
+            }
+
+            RekomendasiMapel::where('siswa_id', $siswa->id)
+                ->where('tahun_ajaran', $tahunAjaran)
+                ->whereNotIn('status', ['dikunci', 'diterbitkan'])
+                ->whereNotIn('id', $keptIds)
+                ->delete();
+
+            return $saved;
+        });
+    }
+
+    /**
+     * Sinkronisasi tepat 4 Mata Pelajaran Pilihan optimal ke tabel pilihan_mapel_siswa.
+     *
+     * @param Collection<int, RekomendasiMapel> $top4Rekomendasi
+     */
+    public function sinkronkanPaket4MapelOptimal(
+        Siswa $siswa,
+        Collection $top4Rekomendasi,
+        ?string $tahunAjaran = null,
+        string $status = 'direkomendasikan'
+    ): void {
+        $tahunAjaran = $tahunAjaran ?: (date('Y') . '/' . ((int) date('Y') + 1));
+        $tingkat     = $siswa->deteksiTingkatKelas();
+        $mapelIds    = $top4Rekomendasi->take(4)->pluck('mata_pelajaran_id')->filter()->values();
+
+        if ($mapelIds->isEmpty()) {
+            return;
+        }
+
+        if ($status !== 'terkunci') {
+            $adaTerkunci = PilihanMapelSiswa::where('siswa_id', $siswa->id)
+                ->where('tahun_ajaran', $tahunAjaran)
+                ->where('status', 'terkunci')
+                ->exists();
+
+            if ($adaTerkunci) {
+                return;
+            }
+        }
+
+        PilihanMapelSiswa::where('siswa_id', $siswa->id)
+            ->where('tahun_ajaran', $tahunAjaran)
+            ->whereNotIn('mata_pelajaran_id', $mapelIds->all())
+            ->delete();
+
+        $todayStr = Carbon::today()->format('Y-m-d');
+        $rows     = [];
+
+        foreach ($mapelIds as $mapelId) {
+            $rows[] = [
+                'siswa_id'          => $siswa->id,
+                'mata_pelajaran_id' => $mapelId,
+                'tahun_ajaran'      => $tahunAjaran,
+                'tingkat_kelas'     => $tingkat,
+                'status'            => $status,
+                'tanggal_pilihan'   => $todayStr,
+            ];
+        }
+
+        PilihanMapelSiswa::upsert(
+            $rows,
+            ['siswa_id', 'mata_pelajaran_id', 'tahun_ajaran'],
+            ['tingkat_kelas', 'status', 'tanggal_pilihan']
+        );
+    }
+
+    public function hitungPaketOptimal4Mapel(Siswa $siswa, ?string $tahunAjaran = null, bool $force = false): array
+    {
+        $semuaRekomendasi = $this->generate($siswa, $tahunAjaran, $force);
+        $top4             = $semuaRekomendasi->take(4)->values();
+        $skorPaket        = $top4->isNotEmpty()
+            ? round((float) $top4->avg('probabilitas_penguasaan'), 2)
+            : 0.0;
+
+        return [
+            'siswa_id'                     => $siswa->id,
+            'nama_lengkap'                 => $siswa->nama_lengkap,
+            'tingkat_kelas'                => $siswa->deteksiTingkatKelas(),
+            'fase_kurikulum'               => $siswa->deteksiFaseKurikulum(),
+            'skor_probabilitas_paket_4'    => $skorPaket,
+            'kategori_penguasaan_paket'    => $this->kategoriPenguasaan($skorPaket),
+            'paket_4_mapel_optimal'        => $top4,
+            'seluruh_peringkat_mapel'      => $semuaRekomendasi,
+        ];
     }
 
     public function evaluasiKurikulumProdi(string $namaMapel, array $petaKurikulum): array
     {
         if (empty($petaKurikulum)) {
             return [
-                'skor'       => 65.0,
-                'peran'      => 'umum',
-                'keterangan' => null,
+                'tersedia'   => false,
+                'skor'       => null,
+                'peran'      => 'tidak_tersedia',
+                'keterangan' => 'Data minat program studi siswa belum tersedia.',
             ];
         }
 
@@ -819,8 +1507,12 @@ class RekomendasiMapelService
         $pendukungPil1 = false;
         $pendukungPil2 = false;
         $prodiCocok    = [];
+        $adaProdiTerpetakan = false;
 
         foreach ($petaKurikulum as $item) {
+            if (!empty($item['mapel_pilihan_utama']) || !empty($item['mapel_pilihan_pendukung'])) {
+                $adaProdiTerpetakan = true;
+            }
             $isPil1 = ((int) $item['prioritas'] === 1);
             if (in_array($namaMapel, $item['mapel_pilihan_utama'], true)) {
                 if ($isPil1) {
@@ -835,13 +1527,24 @@ class RekomendasiMapelService
                 } else {
                     $pendukungPil2 = true;
                 }
+                $prodiCocok[] = "{$item['nama_prodi_siswa']} (Kelompok {$item['kelompok_prodi']})";
             }
+        }
+
+        if (!$adaProdiTerpetakan) {
+            return [
+                'tersedia'   => false,
+                'skor'       => null,
+                'peran'      => 'belum_terpetakan',
+                'keterangan' => 'Minat program studi belum terpetakan pada 59 kelompok Kurikulum Merdeka.',
+            ];
         }
 
         $prodiStr = implode(' & ', array_unique($prodiCocok));
 
         if ($utamaPil1 && $utamaPil2) {
             return [
+                'tersedia'   => true,
                 'skor'       => 100.0,
                 'peran'      => 'utama_pilihan_1_dan_2',
                 'keterangan' => "Merupakan Mata Pelajaran Pendukung Utama Kurikulum Merdeka untuk {$prodiStr} (Pilihan 1 & 2)",
@@ -850,6 +1553,7 @@ class RekomendasiMapelService
 
         if ($utamaPil1) {
             return [
+                'tersedia'   => true,
                 'skor'       => 98.0,
                 'peran'      => 'utama_pilihan_1',
                 'keterangan' => "Merupakan Mata Pelajaran Pendukung Utama Kurikulum Merdeka untuk {$prodiStr} (Pilihan 1)",
@@ -858,6 +1562,7 @@ class RekomendasiMapelService
 
         if ($utamaPil2) {
             return [
+                'tersedia'   => true,
                 'skor'       => 90.0,
                 'peran'      => 'utama_pilihan_2',
                 'keterangan' => "Merupakan Mata Pelajaran Pendukung Utama Kurikulum Merdeka untuk {$prodiStr} (Pilihan 2)",
@@ -866,13 +1571,15 @@ class RekomendasiMapelService
 
         if ($pendukungPil1 || $pendukungPil2) {
             return [
+                'tersedia'   => true,
                 'skor'       => 80.0,
                 'peran'      => 'pendukung_rumpun',
-                'keterangan' => 'Merupakan mata pelajaran pilihan pelengkap yang selaras dengan rumpun keilmuan program studi tujuan siswa',
+                'keterangan' => "Merupakan mata pelajaran pilihan pendukung rumpun untuk {$prodiStr}",
             ];
         }
 
         return [
+            'tersedia'   => true,
             'skor'       => 45.0,
             'peran'      => 'tidak_terkait',
             'keterangan' => 'Bukan mata pelajaran pendukung langsung pada kelompok program studi pilihan siswa',
@@ -888,85 +1595,351 @@ class RekomendasiMapelService
         };
     }
 
-    private function buildNilaiMap(int $siswaId): array
+    private function buildNilaiMapFromSiswa(Siswa $siswa): array
     {
-        return NilaiRapor::where('siswa_id', $siswaId)
+        if ($siswa->relationLoaded('nilaiRapor')) {
+            return $siswa->nilaiRapor
+                ->where('semester', 1)
+                ->filter(fn ($n) => $n->mataPelajaran !== null && $n->nilai_akhir !== null)
+                ->mapWithKeys(fn ($n) => [strtolower(trim($n->mataPelajaran->nama_mapel)) => (float) $n->nilai_akhir])
+                ->toArray();
+        }
+
+        return NilaiRapor::where('siswa_id', $siswa->id)
             ->where('semester', 1)
             ->with('mataPelajaran')
             ->get()
-            ->mapWithKeys(fn ($n) => [strtolower($n->mataPelajaran->nama_mapel) => (float) $n->nilai_akhir])
+            ->filter(fn ($n) => $n->mataPelajaran !== null && $n->nilai_akhir !== null)
+            ->mapWithKeys(fn ($n) => [strtolower(trim($n->mataPelajaran->nama_mapel)) => (float) $n->nilai_akhir])
             ->toArray();
     }
 
-    private function skorDariNilai(MataPelajaran $mapel, array $nilaiMap): float
+    private function evaluasiNilaiSiswa(MataPelajaran $mapel, array $nilaiMap): array
     {
-        $key   = strtolower($mapel->nama_mapel);
-        $nilai = $nilaiMap[$key]
-            ?? $nilaiMap[trim(str_replace('tingkat lanjut', '', $key))]
-            ?? ($key === 'bahasa jepang'
-                ? ($nilaiMap['bahasa inggris'] ?? $nilaiMap['bahasa indonesia'] ?? null)
-                : null);
+        $key = strtolower(trim($mapel->nama_mapel));
 
-        if ($nilai === null) {
-            return 65.0;
+        if (array_key_exists($key, $nilaiMap)) {
+            $nilai = round(min(100.0, max(0.0, (float) $nilaiMap[$key])), 2);
+            return [
+                'tersedia'     => true,
+                'skor'         => $nilai,
+                'status'       => 'tersedia',
+                'is_prasyarat' => false,
+                'mapel_acuan'  => $mapel->nama_mapel,
+            ];
         }
 
-        return min(100, max(0, $nilai));
-    }
-
-    private function skorDariRiasec(MataPelajaran $mapel, ?AsesmenRiasec $riasec): float
-    {
-        if (!$riasec) {
-            return 60.0;
-        }
-
-        $kodeMapel = $this->matchMapelKey($mapel->nama_mapel, self::RIASEC_MAPEL);
-        if (!$kodeMapel) {
-            return 60.0;
-        }
-
-        $dimensiMap = [
-            'realistic'     => (float) $riasec->realistic_score,
-            'investigative' => (float) $riasec->investigative_score,
-            'artistic'      => (float) $riasec->artistic_score,
-            'social'        => (float) $riasec->social_score,
-            'enterprising'  => (float) $riasec->enterprising_score,
-            'conventional'  => (float) $riasec->conventional_score,
-        ];
-
-        $dimensiRelevan = self::RIASEC_MAPEL[$kodeMapel];
-        $total = 0;
-        $count = 0;
-
-        foreach ($dimensiRelevan as $dim) {
-            $total += $dimensiMap[$dim] ?? 0;
-            $count++;
-        }
-
-        $avg = $count > 0 ? $total / $count : 60.0;
-        return min(100, max(0, $avg));
-    }
-
-    private function skorDariMi(MataPelajaran $mapel, Collection $miRecords): float
-    {
-        $kodeMapel = $this->matchMapelKey($mapel->nama_mapel, self::MI_MAPEL);
-        if (!$kodeMapel || $miRecords->isEmpty()) {
-            return 60.0;
-        }
-
-        $jenisRelevan = self::MI_MAPEL[$kodeMapel];
-        $total = 0;
-        $count = 0;
-
-        foreach ($jenisRelevan as $jenis) {
-            if ($miRecords->has($jenis)) {
-                $total += (float) $miRecords->get($jenis)->skor;
-                $count++;
+        if (isset(self::MAPEL_PRASYARAT_FASE_E[$key])) {
+            $prasyaratLabel = self::MAPEL_PRASYARAT_FASE_E[$key];
+            $prasyaratKey   = strtolower($prasyaratLabel);
+            if (array_key_exists($prasyaratKey, $nilaiMap)) {
+                $nilai = round(min(100.0, max(0.0, (float) $nilaiMap[$prasyaratKey])), 2);
+                return [
+                    'tersedia'     => true,
+                    'skor'         => $nilai,
+                    'status'       => 'tersedia_prasyarat',
+                    'is_prasyarat' => true,
+                    'mapel_acuan'  => $prasyaratLabel,
+                ];
             }
         }
 
-        $avg = $count > 0 ? $total / $count : 60.0;
-        return min(100, max(0, $avg));
+        return [
+            'tersedia'     => false,
+            'skor'         => null,
+            'status'       => 'data_nilai_belum_tersedia',
+            'is_prasyarat' => false,
+            'mapel_acuan'  => null,
+        ];
+    }
+
+    private function skorDariNilai(MataPelajaran $mapel, array $nilaiMap, ?Siswa $siswa = null, string $peranKurikulum = 'umum'): ?float
+    {
+        return $this->evaluasiNilaiSiswa($mapel, $nilaiMap)['skor'];
+    }
+
+    private function ekstrakKategoriRiasec(?AsesmenRiasec $riasec, ?AsesmenKarakteristik $karakteristik = null): array
+    {
+        $sumber = trim((string) ($riasec?->kode_hasil ?: ($karakteristik?->kode_riasec ?: '')));
+        if ($sumber === '' || $sumber === '-') {
+            return [
+                'kategori'  => [],
+                'kode_asal' => null,
+            ];
+        }
+
+        $kategori = [];
+        $kodeHuruf = [];
+
+        $tokens = preg_split('/[,;\/&|\s\-]+/', $sumber) ?: [];
+        foreach ($tokens as $token) {
+            $token = trim($token);
+            if ($token === '') {
+                continue;
+            }
+
+            $lower = strtolower($token);
+            if (isset(self::RIASEC_ALIAS[$lower])) {
+                $dim = self::RIASEC_ALIAS[$lower];
+                if (!in_array($dim, $kategori, true)) {
+                    $kategori[] = $dim;
+                    $kodeHuruf[] = strtoupper(substr($dim, 0, 1));
+                }
+                continue;
+            }
+
+            if (preg_match('/^[RIASEC]+$/i', $token)) {
+                foreach (str_split(strtoupper($token)) as $huruf) {
+                    if (isset(self::RIASEC_KODE_KE_DIMENSI[$huruf])) {
+                        $dim = self::RIASEC_KODE_KE_DIMENSI[$huruf];
+                        if (!in_array($dim, $kategori, true)) {
+                            $kategori[] = $dim;
+                            $kodeHuruf[] = $huruf;
+                        }
+                    }
+                }
+            }
+        }
+
+        return [
+            'kategori'  => $kategori,
+            'kode_asal' => !empty($kodeHuruf) ? implode(', ', $kodeHuruf) : null,
+        ];
+    }
+
+    private function evaluasiRiasecSiswa(
+        MataPelajaran $mapel,
+        ?AsesmenRiasec $riasec,
+        ?AsesmenKarakteristik $karakteristik = null
+    ): array {
+        $ekstrak = $this->ekstrakKategoriRiasec($riasec, $karakteristik);
+        $kategoriSiswa = $ekstrak['kategori'];
+
+        if (empty($kategoriSiswa)) {
+            return [
+                'tersedia'       => false,
+                'skor'           => null,
+                'cocok'          => [],
+                'jumlah_cocok'   => 0,
+                'jumlah_total'   => 0,
+                'kategori_siswa' => [],
+                'kode_asal'      => null,
+            ];
+        }
+
+        $kodeMapel = $this->matchMapelKey($mapel->nama_mapel, self::RIASEC_MAPEL);
+        $dimensiRelevan = $kodeMapel ? self::RIASEC_MAPEL[$kodeMapel] : [];
+
+        $cocok = array_values(array_intersect($kategoriSiswa, $dimensiRelevan));
+        $skor  = round((count($cocok) / count($kategoriSiswa)) * 100, 2);
+
+        return [
+            'tersedia'       => true,
+            'skor'           => min(100.0, max(0.0, $skor)),
+            'cocok'          => $cocok,
+            'jumlah_cocok'   => count($cocok),
+            'jumlah_total'   => count($kategoriSiswa),
+            'kategori_siswa' => $kategoriSiswa,
+            'kode_asal'      => $ekstrak['kode_asal'],
+        ];
+    }
+
+    private function skorDariRiasec(
+        MataPelajaran $mapel,
+        ?AsesmenRiasec $riasec,
+        ?AsesmenKarakteristik $karakteristik = null
+    ): ?float {
+        return $this->evaluasiRiasecSiswa($mapel, $riasec, $karakteristik)['skor'];
+    }
+
+    private function normalisasiKategoriMi(string $teks): ?string
+    {
+        $clean = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(trim($teks))));
+        if ($clean === '') {
+            return null;
+        }
+
+        if (isset(self::MI_ALIAS[$clean])) {
+            return $clean;
+        }
+
+        foreach (self::MI_ALIAS as $kanonik => $aliases) {
+            foreach ($aliases as $alias) {
+                $aliasNorm = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($alias)));
+                if ($clean === $aliasNorm) {
+                    return $kanonik;
+                }
+            }
+        }
+
+        foreach (self::MI_ALIAS as $kanonik => $aliases) {
+            foreach ($aliases as $alias) {
+                $aliasNorm = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($alias)));
+                if (str_contains($clean, $aliasNorm)) {
+                    return $kanonik;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function ekstrakKategoriMi(Collection $miRecords, ?AsesmenKarakteristik $karakteristik = null): array
+    {
+        $kategori = [];
+
+        $tambahDariTeks = function (string $teks) use (&$kategori): void {
+            if (trim($teks) === '' || trim($teks) === '-') {
+                return;
+            }
+            $bagianList = preg_split('/[,;\/&+]|\bdan\b|\band\b/i', $teks) ?: [$teks];
+            foreach ($bagianList as $bagian) {
+                $norm = $this->normalisasiKategoriMi($bagian);
+                if ($norm !== null && !in_array($norm, $kategori, true)) {
+                    $kategori[] = $norm;
+                }
+            }
+        };
+
+        if ($karakteristik && !empty($karakteristik->kecerdasan_majemuk_dominan)) {
+            $tambahDariTeks((string) $karakteristik->kecerdasan_majemuk_dominan);
+        }
+
+        foreach ($miRecords as $rec) {
+            if (!empty($rec->jenis_kecerdasan)) {
+                $tambahDariTeks((string) $rec->jenis_kecerdasan);
+            }
+        }
+
+        $labelDisplay = array_map(
+            fn ($k) => self::LABEL_MI_DISPLAY[$k] ?? ucfirst(str_replace('_', '-', $k)),
+            $kategori
+        );
+
+        return [
+            'kategori' => $kategori,
+            'label'    => !empty($labelDisplay) ? implode(', ', $labelDisplay) : null,
+        ];
+    }
+
+    private function evaluasiMiSiswa(
+        MataPelajaran $mapel,
+        Collection $miRecords,
+        ?AsesmenKarakteristik $karakteristik = null
+    ): array {
+        $ekstrak = $this->ekstrakKategoriMi($miRecords, $karakteristik);
+        $kategoriSiswa = $ekstrak['kategori'];
+
+        if (empty($kategoriSiswa)) {
+            return [
+                'tersedia'       => false,
+                'skor'           => null,
+                'cocok'          => [],
+                'jumlah_cocok'   => 0,
+                'jumlah_total'   => 0,
+                'kategori_siswa' => [],
+                'label_siswa'    => null,
+            ];
+        }
+
+        $kodeMapel    = $this->matchMapelKey($mapel->nama_mapel, self::MI_MAPEL);
+        $jenisRelevan = $kodeMapel ? self::MI_MAPEL[$kodeMapel] : [];
+
+        $cocok = array_values(array_intersect($kategoriSiswa, $jenisRelevan));
+        $skor  = round((count($cocok) / count($kategoriSiswa)) * 100, 2);
+
+        return [
+            'tersedia'       => true,
+            'skor'           => min(100.0, max(0.0, $skor)),
+            'cocok'          => $cocok,
+            'jumlah_cocok'   => count($cocok),
+            'jumlah_total'   => count($kategoriSiswa),
+            'kategori_siswa' => $kategoriSiswa,
+            'label_siswa'    => $ekstrak['label'],
+        ];
+    }
+
+    private function skorDariMi(
+        MataPelajaran $mapel,
+        Collection $miRecords,
+        ?AsesmenKarakteristik $karakteristik = null
+    ): ?float {
+        return $this->evaluasiMiSiswa($mapel, $miRecords, $karakteristik)['skor'];
+    }
+
+    private function hitungSkorWsm(array $infoProdi, array $infoNilai, array $infoRiasec, array $infoMi): array
+    {
+        $kriteria = [
+            'minat_prodi' => [
+                'bobot'    => self::BOBOT_PRODI,
+                'tersedia' => (bool) ($infoProdi['tersedia'] ?? false) && $infoProdi['skor'] !== null,
+                'skor'     => $infoProdi['skor'],
+            ],
+            'nilai_rapor' => [
+                'bobot'    => self::BOBOT_NILAI,
+                'tersedia' => (bool) ($infoNilai['tersedia'] ?? false) && $infoNilai['skor'] !== null,
+                'skor'     => $infoNilai['skor'],
+            ],
+            'riasec' => [
+                'bobot'    => self::BOBOT_RIASEC,
+                'tersedia' => (bool) ($infoRiasec['tersedia'] ?? false) && $infoRiasec['skor'] !== null,
+                'skor'     => $infoRiasec['skor'],
+            ],
+            'multiple_intelligence' => [
+                'bobot'    => self::BOBOT_MI,
+                'tersedia' => (bool) ($infoMi['tersedia'] ?? false) && $infoMi['skor'] !== null,
+                'skor'     => $infoMi['skor'],
+            ],
+        ];
+
+        $totalBobotTersedia  = 0.0;
+        $akumulasiTertimbang = 0.0;
+        $kriteriaDigunakan   = [];
+        $kriteriaKosong      = [];
+
+        foreach ($kriteria as $nama => $item) {
+            if ($item['tersedia']) {
+                $totalBobotTersedia  += $item['bobot'];
+                $akumulasiTertimbang += ((float) $item['skor']) * $item['bobot'];
+                $kriteriaDigunakan[] = $nama;
+            } else {
+                $kriteriaKosong[] = $nama;
+            }
+        }
+
+        $bobotEfektif = [];
+        foreach ($kriteria as $nama => $item) {
+            $bobotEfektif[$nama] = ($item['tersedia'] && $totalBobotTersedia > 0)
+                ? round($item['bobot'] / $totalBobotTersedia, 4)
+                : 0.0;
+        }
+
+        $skorDasar = $totalBobotTersedia > 0
+            ? round($akumulasiTertimbang / $totalBobotTersedia, 2)
+            : 0.0;
+
+        $bonusKurikulum = ($infoProdi['tersedia'] ?? false)
+            ? match ($infoProdi['peran'] ?? 'umum') {
+                'utama_pilihan_1_dan_2' => 6.0,
+                'utama_pilihan_1'       => 5.0,
+                'utama_pilihan_2'       => 3.0,
+                'pendukung_rumpun'      => 1.5,
+                default                 => 0.0,
+            }
+            : 0.0;
+
+        $skorAkhir = round(min(100.0, max(0.0, $skorDasar + $bonusKurikulum)), 2);
+
+        return [
+            'skor_dasar'              => $skorDasar,
+            'bonus_kurikulum'         => $bonusKurikulum,
+            'skor_akhir'              => $skorAkhir,
+            'total_bobot_tersedia'    => round($totalBobotTersedia, 4),
+            'bobot_ternormalisasi'    => $totalBobotTersedia > 0 && $totalBobotTersedia < 0.9999,
+            'bobot_efektif'           => $bobotEfektif,
+            'kriteria_digunakan'      => $kriteriaDigunakan,
+            'kriteria_tidak_tersedia' => $kriteriaKosong,
+        ];
     }
 
     private function matchMapelKey(string $namaMapel, array $peta): ?string
@@ -975,8 +1948,17 @@ class RekomendasiMapelService
             return $namaMapel;
         }
 
-        $lower = strtolower($namaMapel);
+        $lower = strtolower(trim($namaMapel));
         foreach (array_keys($peta) as $key) {
+            if (strtolower($key) === $lower) {
+                return $key;
+            }
+        }
+
+        $keys = array_keys($peta);
+        usort($keys, fn ($a, $b) => strlen($b) <=> strlen($a));
+
+        foreach ($keys as $key) {
             if (str_contains(strtolower($key), $lower) || str_contains($lower, strtolower($key))) {
                 return $key;
             }
@@ -995,25 +1977,146 @@ class RekomendasiMapelService
         };
     }
 
+    private function buatAlasanDariKonteks(
+        string $namaMapel,
+        array $infoProdi,
+        array $infoNilai,
+        array $infoRiasec,
+        array $infoMi,
+        array $wsm,
+        string $tingkat
+    ): string {
+        if (empty($wsm['kriteria_digunakan'])) {
+            return "Data minat program studi, nilai rapor Semester 1, asesmen RIASEC, dan Multiple Intelligence siswa belum tersedia untuk menghitung rekomendasi {$namaMapel}.";
+        }
+
+        $kalimatPendukung = [];
+        $dataKosong       = [];
+
+        if ($infoProdi['tersedia']) {
+            if (in_array($infoProdi['peran'], ['utama_pilihan_1_dan_2', 'utama_pilihan_1', 'utama_pilihan_2', 'pendukung_rumpun'], true)) {
+                $kalimatPendukung[] = sprintf(
+                    'relevan dengan minat program studi siswa (skor %.1f)',
+                    $infoProdi['skor']
+                );
+            } else {
+                $kalimatPendukung[] = sprintf(
+                    'keselarasan minat program studi terbatas pada prodi tujuan saat ini (skor %.1f)',
+                    $infoProdi['skor']
+                );
+            }
+        } else {
+            $dataKosong[] = 'minat program studi';
+        }
+
+        if ($infoNilai['tersedia']) {
+            if ($infoNilai['is_prasyarat']) {
+                $kalimatPendukung[] = sprintf(
+                    'didukung oleh capaian nilai rapor Semester 1 mata pelajaran dasar %s (%.1f)',
+                    $infoNilai['mapel_acuan'],
+                    $infoNilai['skor']
+                );
+            } else {
+                $kalimatPendukung[] = sprintf(
+                    'didukung oleh capaian nilai rapor Semester 1 (%.1f)',
+                    $infoNilai['skor']
+                );
+            }
+        } else {
+            $dataKosong[] = "nilai rapor Semester 1 ({$namaMapel})";
+        }
+
+        if ($infoRiasec['tersedia']) {
+            if ($infoRiasec['jumlah_cocok'] > 0) {
+                $kalimatPendukung[] = sprintf(
+                    'sesuai dengan kecenderungan RIASEC siswa (%s: cocok %d/%d kategori, skor %.1f)',
+                    $infoRiasec['kode_asal'],
+                    $infoRiasec['jumlah_cocok'],
+                    $infoRiasec['jumlah_total'],
+                    $infoRiasec['skor']
+                );
+            } else {
+                $kalimatPendukung[] = sprintf(
+                    'kecenderungan RIASEC siswa (%s) belum beririsan langsung dengan karakteristik %s (skor 0.0)',
+                    $infoRiasec['kode_asal'],
+                    $namaMapel
+                );
+            }
+        } else {
+            $dataKosong[] = 'asesmen RIASEC';
+        }
+
+        if ($infoMi['tersedia']) {
+            if ($infoMi['jumlah_cocok'] > 0) {
+                $kalimatPendukung[] = sprintf(
+                    'sesuai dengan kategori Multiple Intelligence siswa (%s: cocok %d/%d kategori, skor %.1f)',
+                    $infoMi['label_siswa'],
+                    $infoMi['jumlah_cocok'],
+                    $infoMi['jumlah_total'],
+                    $infoMi['skor']
+                );
+            } else {
+                $kalimatPendukung[] = sprintf(
+                    'kategori Multiple Intelligence siswa (%s) belum beririsan langsung dengan karakteristik %s (skor 0.0)',
+                    $infoMi['label_siswa'],
+                    $namaMapel
+                );
+            }
+        } else {
+            $dataKosong[] = 'Multiple Intelligence';
+        }
+
+        $awalanKurikulum = ($infoProdi['tersedia'] && !empty($infoProdi['keterangan']))
+            ? "{$infoProdi['keterangan']}. "
+            : '';
+
+        $pembuka = match ($tingkat) {
+            'Sangat Direkomendasikan' => "Mata pelajaran {$namaMapel} sangat direkomendasikan karena ",
+            'Direkomendasikan'        => "Mata pelajaran {$namaMapel} direkomendasikan karena ",
+            'Cukup'                   => "Siswa memiliki potensi dasar pada {$namaMapel} karena ",
+            default                   => "Kesesuaian terhadap {$namaMapel} masih tergolong rendah karena ",
+        };
+
+        $daftarTeks = count($kalimatPendukung) > 1
+            ? implode(', ', array_slice($kalimatPendukung, 0, -1)) . ', serta ' . end($kalimatPendukung)
+            : $kalimatPendukung[0];
+
+        $catatanKosong = !empty($dataKosong)
+            ? ' Data yang belum tersedia dan tidak dihitung dalam pembobotan: ' . implode(', ', $dataKosong) . '.'
+            : '';
+
+        return $awalanKurikulum . $pembuka . $daftarTeks . '.' . $catatanKosong;
+    }
+
     private function buatAlasan(
         string $namaMapel,
-        float $skorNilai,
-        float $skorRiasec,
-        float $skorMi,
-        float $skorProdi,
+        ?float $skorNilai,
+        ?float $skorRiasec,
+        ?float $skorMi,
+        ?float $skorProdi,
         string $tingkat,
         ?string $ketKurikulum = null
     ): string {
+        $bagian = [];
+        if ($skorProdi !== null) {
+            $bagian[] = sprintf('keselarasan minat program studi (%.1f)', $skorProdi);
+        }
+        if ($skorNilai !== null) {
+            $bagian[] = sprintf('capaian nilai rapor Semester 1 (%.1f)', $skorNilai);
+        }
+        if ($skorMi !== null) {
+            $bagian[] = sprintf('kategori Multiple Intelligence (%.1f)', $skorMi);
+        }
+        if ($skorRiasec !== null) {
+            $bagian[] = sprintf('kecenderungan RIASEC (%.1f)', $skorRiasec);
+        }
+
+        if (empty($bagian)) {
+            return "Belum tersedia data asesmen dan nilai rapor yang memadai untuk menilai {$namaMapel}.";
+        }
+
         $infoKurikulum = $ketKurikulum ? "{$ketKurikulum}. " : '';
-
-        $narasi = match ($tingkat) {
-            'Sangat Direkomendasikan' => $infoKurikulum . "Estimasi penguasaan materi sangat kuat karena didukung oleh capaian nilai rapor Semester 1 (%.1f), keselarasan prodi pada Kurikulum Merdeka (%.1f), profil kecerdasan majemuk (%.1f), dan hasil asesmen RIASEC (%.1f).",
-            'Direkomendasikan'        => $infoKurikulum . "Estimasi penguasaan materi berada pada kategori baik berdasarkan capaian nilai rapor Semester 1 (%.1f), relevansi terhadap minat program studi (%.1f), profil kecerdasan majemuk (%.1f), dan hasil asesmen RIASEC (%.1f).",
-            'Cukup'                   => $infoKurikulum . "Siswa memiliki potensi dasar pada {$namaMapel} berdasarkan nilai rapor Semester 1 (%.1f), minat program studi (%.1f), kecerdasan majemuk (%.1f), dan hasil asesmen RIASEC (%.1f), namun memerlukan penguatan belajar mandiri.",
-            default                   => $infoKurikulum . "Estimasi keselarasan terhadap {$namaMapel} relatif rendah berdasarkan nilai rapor Semester 1 (%.1f), prospek prodi (%.1f), kecerdasan majemuk (%.1f), dan hasil asesmen RIASEC (%.1f).",
-        };
-
-        return sprintf($narasi, $skorNilai, $skorProdi, $skorMi, $skorRiasec);
+        return $infoKurikulum . "Penilaian {$namaMapel} ({$tingkat}) didasarkan pada " . implode(', ', $bagian) . '.';
     }
 
     public function buatRekomendasiAlokasiJam(string $namaMapel, float $skor): string
@@ -1025,10 +2128,37 @@ class RekomendasiMapelService
             default     => 8,
         };
 
-        $aktivitas = self::AKTIVITAS_MAPEL[$namaMapel]
+        $kodeMapel = $this->matchMapelKey($namaMapel, self::AKTIVITAS_MAPEL);
+        $aktivitas = ($kodeMapel ? self::AKTIVITAS_MAPEL[$kodeMapel] : null)
             ?? "latihan pemahaman konsep dan penyelesaian soal terstruktur pada {$namaMapel}";
 
         return "Minimal {$jam} jam per minggu untuk {$aktivitas}.";
+    }
+
+    public function ambilDeskripsiMapel(?MataPelajaran $mapel, ?string $namaMapelFallback = null): string
+    {
+        if ($mapel && !empty($mapel->deskripsi)) {
+            return $mapel->deskripsi;
+        }
+
+        $namaMapel = $mapel?->nama_mapel ?? $namaMapelFallback ?? '';
+        $kodeMapel = $this->matchMapelKey($namaMapel, self::DESKRIPSI_MAPEL_PILIHAN);
+
+        return ($kodeMapel ? self::DESKRIPSI_MAPEL_PILIHAN[$kodeMapel] : null)
+            ?? 'Fokus pembelajaran mencakup penguatan daya analisis kritis, komunikasi akademik, serta pemecahan masalah kontekstual sesuai rumpun keilmuan studi lanjut.';
+    }
+
+    public function ambilTopikUtamaMapel(?MataPelajaran $mapel, ?string $namaMapelFallback = null): array
+    {
+        if ($mapel && !empty($mapel->topik_utama) && is_array($mapel->topik_utama)) {
+            return array_values($mapel->topik_utama);
+        }
+
+        $namaMapel = $mapel?->nama_mapel ?? $namaMapelFallback ?? '';
+        $kodeMapel = $this->matchMapelKey($namaMapel, self::TOPIK_UTAMA_MAPEL_PILIHAN);
+
+        return ($kodeMapel ? self::TOPIK_UTAMA_MAPEL_PILIHAN[$kodeMapel] : null)
+            ?? ['Konsep Dasar Fase F', 'Analisis Studi Kasus', 'Praktikum & Proyek', 'Evaluasi Terstruktur'];
     }
 
     public function buatFokusPenguatanMateri(string $namaMapel, float $skor): string
@@ -1054,20 +2184,32 @@ class RekomendasiMapelService
     public function buatCatatanEvaluasiAkademik(
         string $namaMapel,
         float $skor,
-        float $skorNilai,
-        float $skorProdi,
+        ?float $skorNilai,
+        ?float $skorProdi,
         ?string $ketKurikulum = null
     ): string {
-        if ($skor >= 80 && $skorProdi >= 90) {
-            return ($ketKurikulum ? "{$ketKurikulum}. " : '')
-                . "Sangat direkomendasikan sebagai mata pelajaran pilihan utama Fase F karena menjadi syarat pendukung langsung seleksi masuk perguruan tinggi (SNBP) dan ditopang fondasi nilai rapor Semester 1 yang kuat.";
+        $awalan = $ketKurikulum ? "{$ketKurikulum}. " : '';
+
+        if ($skor >= 80 && $skorProdi !== null && $skorProdi >= 90) {
+            if ($skorNilai !== null) {
+                return $awalan . "Sangat direkomendasikan sebagai mata pelajaran pilihan utama Fase F karena menjadi syarat pendukung langsung seleksi masuk perguruan tinggi (SNBP) dan ditopang capaian nilai rapor Semester 1 ({$skorNilai}).";
+            }
+
+            return $awalan . "Sangat direkomendasikan sebagai mata pelajaran pilihan utama Fase F sesuai pemetaan program studi dan profil asesmen siswa (nilai rapor Semester 1 {$namaMapel} belum tersedia).";
         }
 
         if ($skor >= 68) {
-            return ($ketKurikulum ? "{$ketKurikulum}. " : '')
-                . "Direkomendasikan sebagai bagian dari paket mata pelajaran pilihan Fase F. Siswa memiliki kesiapan akademik yang memadai dan dapat mempertahankan performa melalui belajar mandiri rutin.";
+            if ($skorNilai !== null) {
+                return $awalan . "Direkomendasikan sebagai bagian dari paket mata pelajaran pilihan Fase F. Siswa memiliki kesiapan akademik yang memadai (nilai Semester 1: {$skorNilai}) dan dapat mempertahankan performa melalui belajar mandiri rutin.";
+            }
+
+            return $awalan . "Direkomendasikan sebagai bagian dari paket mata pelajaran pilihan Fase F berdasarkan kriteria asesmen/peminatan yang tersedia (nilai rapor Semester 1 {$namaMapel} belum tersedia).";
         }
 
-        return "Perlu pertimbangan konseling lebih lanjut bersama Guru BK apabila siswa memilih {$namaMapel}, mengingat mata pelajaran ini bukan pendukung utama prodi tujuan atau membutuhkan jam belajar tambahan untuk mengejar prasyarat Fase F.";
+        if ($skor <= 0 && $skorNilai === null && $skorProdi === null) {
+            return "Evaluasi {$namaMapel} belum dapat ditentukan secara penuh karena data nilai rapor Semester 1, asesmen minat-bakat, dan minat program studi siswa belum tersedia.";
+        }
+
+        return "Perlu pertimbangan konseling lebih lanjut bersama Guru BK apabila siswa memilih {$namaMapel}, mengingat mata pelajaran ini bukan pendukung utama prodi tujuan atau membutuhkan penguatan pada aspek akademik dan asesmen.";
     }
 }

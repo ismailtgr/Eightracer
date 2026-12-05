@@ -18,7 +18,7 @@ class GuruBkController extends Controller
     {
         $search = trim((string) $request->query('search', ''));
 
-        $query = Guru::query();
+        $query = Guru::guruBk();
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {

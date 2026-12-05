@@ -103,6 +103,8 @@ class ValidasiRekomendasiController extends Controller
         $siswa->load([
             'riwayatKelas.kelas',
             'minatProdi',
+            'citaCita',
+            'hobi',
             'skRekomendasiMapel.guruBk',
             'rekomendasiMapel' => fn ($q) => $q->with(['mataPelajaran', 'dikunciOleh'])->orderByDesc('skor_rekomendasi'),
         ]);
@@ -127,7 +129,8 @@ class ValidasiRekomendasiController extends Controller
         $rekFirst      = $siswa->rekomendasiMapel->first();
         $statusRek     = $rekFirst?->status ?? 'draft';
         $terkunci      = in_array($statusRek, ['dikunci', 'diterbitkan'], true);
-        $petaKurikulum = $this->rekomendasiService->petakanMinatProdiKeKurikulum($siswa->minatProdi);
+        $minatList     = $this->rekomendasiService->ambilMinatAtauCitaCita($siswa);
+        $petaKurikulum = $this->rekomendasiService->petakanMinatProdiKeKurikulum($minatList);
 
         $paket4Mapel = $siswa->rekomendasiMapel->take(4)->values()->map(function (RekomendasiMapel $r, int $idx) use ($petaKurikulum) {
             $namaMapel   = $r->mataPelajaran?->nama_mapel ?? '';
@@ -197,7 +200,7 @@ class ValidasiRekomendasiController extends Controller
                 'nama_lengkap' => $guruPenandatangan?->nama_lengkap ?? 'Dra. Endang Sulastri',
                 'nip'          => $guruPenandatangan?->nip ?? '196805121994032008',
                 'label_nip'    => 'NIP. ' . ($guruPenandatangan?->nip ?? '196805121994032008'),
-                'opsi_guru_bk' => Guru::orderBy('nama_lengkap')->get(['id', 'nip', 'nama_lengkap', 'jabatan']),
+                'opsi_guru_bk' => Guru::guruBk()->orderBy('nama_lengkap')->get(['id', 'nip', 'nama_lengkap', 'jabatan']),
             ],
             'status_validasi' => [
                 'status_rekomendasi' => $statusRek,
@@ -274,6 +277,10 @@ class ValidasiRekomendasiController extends Controller
                 'status'         => 'diterbitkan',
                 'tanggal_terbit' => Carbon::today()->format('Y-m-d'),
             ]);
+
+            // Sinkronkan tepat 4 Mata Pelajaran Pilihan yang tertera di SK ke pilihan_mapel_siswa (status: terkunci)
+            $top4 = $siswa->rekomendasiMapel()->orderByDesc('skor_rekomendasi')->take(4)->get();
+            $this->rekomendasiService->sinkronkanPaket4MapelOptimal($siswa, $top4, $sk->tahun_ajaran, 'terkunci');
         });
 
         return response()->json([
@@ -411,7 +418,7 @@ class ValidasiRekomendasiController extends Controller
 
     private function ambilAtauBuatGuruBkDefault(): ?Guru
     {
-        $guru = Guru::first();
+        $guru = Guru::guruBk()->first();
         if ($guru) {
             return $guru;
         }

@@ -38,7 +38,7 @@ class ManajemenDataController extends Controller
         $mi      = trim((string) $request->query('mi', ''));
         $riasec  = trim((string) $request->query('riasec', ''));
         $kelas   = trim((string) $request->query('kelas', ''));
-        $perPage = max(1, min(100, (int) $request->query('per_page', 10)));
+        $perPage = max(1, min(500, (int) $request->query('per_page', 10)));
 
         $query = Siswa::with([
             'riwayatKelas.kelas',
@@ -90,8 +90,39 @@ class ManajemenDataController extends Controller
             $karakter    = $s->asesmenKarakteristik->last();
             $riasecRec   = $s->asesmenRiasec->last();
             $kodeRiasec  = strtoupper(trim((string) ($riasecRec?->kode_hasil ?? $karakter?->kode_riasec ?? '')));
-            $hurufUtama  = substr($kodeRiasec, 0, 1);
-            $labelRiasec = self::RIASEC_LABEL[$hurufUtama] ?? ($kodeRiasec !== '' ? $kodeRiasec : '-');
+            $riasecLabels = [];
+            if ($kodeRiasec !== '' && $kodeRiasec !== '-') {
+                $tokens = preg_split('/[,;\/&|\s\-]+/', $kodeRiasec) ?: [];
+                foreach ($tokens as $tok) {
+                    $tok = trim($tok);
+                    if ($tok === '') {
+                        continue;
+                    }
+                    if (isset(self::RIASEC_LABEL[$tok])) {
+                        $riasecLabels[] = self::RIASEC_LABEL[$tok];
+                    } else {
+                        $matched = false;
+                        foreach (self::RIASEC_LABEL as $kodeHuruf => $namaLabel) {
+                            if (strcasecmp($tok, $namaLabel) === 0 || strcasecmp($tok, 'REALISTIK') === 0 && $kodeHuruf === 'R') {
+                                $riasecLabels[] = $namaLabel;
+                                $matched = true;
+                                break;
+                            }
+                        }
+                        if (!$matched && strlen($tok) <= 3 && preg_match('/^[RIASEC]+$/', $tok)) {
+                            foreach (str_split($tok) as $ch) {
+                                if (isset(self::RIASEC_LABEL[$ch])) {
+                                    $riasecLabels[] = self::RIASEC_LABEL[$ch];
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            $riasecLabels = array_values(array_unique($riasecLabels));
+            $labelRiasec  = !empty($riasecLabels)
+                ? implode(', ', $riasecLabels)
+                : ($kodeRiasec !== '' ? $kodeRiasec : '-');
 
             $miRaw = $karakter?->kecerdasan_majemuk_dominan;
             if ($miRaw) {

@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\BantuanSiswa;
 use App\Models\CitaCita;
 use App\Models\CitaCitaSiswa;
+use App\Models\Guru;
 use App\Models\Hobi;
 use App\Models\HobiSiswa;
 use App\Models\JenisBantuan;
@@ -16,16 +17,18 @@ use App\Models\SaudaraTiri;
 use App\Models\Siswa;
 use App\Models\User;
 use App\Models\Wali;
+use App\Services\RekomendasiMapelService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\ToCollection;
+use Maatwebsite\Excel\Concerns\WithColumnLimit;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 
-class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
+class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets, WithColumnLimit
 {
     public array $errors        = [];
     public int   $successCount  = 0;
@@ -34,14 +37,25 @@ class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
     public array $skippedDetail = [];
     public array $peringatan    = [];
 
+    private ?int $defaultWaliKelasId = null;
+
     public function sheets(): array
     {
         return [0 => $this];
     }
 
+    public function endColumn(): string
+    {
+        return 'BZ';
+    }
+
     public function collection(Collection $rows): void
     {
-        foreach ($rows as $index => $row) {
+        $this->defaultWaliKelasId = Guru::where('jabatan', 'like', '%Wali Kelas%')->value('id')
+            ?? Guru::value('id');
+
+        foreach ($rows as $index => $rawRow) {
+            $row  = $this->normalisasiBaris($rawRow);
             $nisn = $this->ambil($row, ['nisn']);
             $nama = $this->ambil($row, ['nama_lengkap', 'nama']);
 
@@ -57,7 +71,10 @@ class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
                     if ($isNew) {
                         $user = User::firstOrCreate(
                             ['username' => $nisn],
-                            ['password' => $nisn, 'role' => 'siswa']
+                            [
+                                'password' => password_hash($nisn, PASSWORD_BCRYPT, ['cost' => 4]),
+                                'role'     => 'siswa',
+                            ]
                         );
                     } else {
                         $user = $siswa->user;
@@ -147,11 +164,15 @@ class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
                 ];
             }
         }
+
+        if ($this->successCount + $this->updatedCount > 0) {
+            (new RekomendasiMapelService())->generateUntukSemuaSiswa(null, true);
+        }
     }
 
     private function simpanRiwayatKelas(Siswa $siswa, $row): void
     {
-        $kelasExcel = $this->ambil($row, ['kelas_x', 'kelas']);
+        $kelasExcel = $this->ambil($row, ['kelas_x', 'kelas', 'rombel']);
         if ($kelasExcel === '') {
             return;
         }
@@ -162,9 +183,19 @@ class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
             $namaKelas = strtoupper(str_replace(' ', '-', $kelasExcel));
         }
 
+        $tingkat = 'X';
+        if (str_starts_with($namaKelas, 'XII') || str_starts_with($namaKelas, '12')) {
+            $tingkat = 'XII';
+        } elseif (str_starts_with($namaKelas, 'XI') || str_starts_with($namaKelas, '11')) {
+            $tingkat = 'XI';
+        }
+
         $kelas = Kelas::firstOrCreate(
-            ['nama_kelas' => $namaKelas, 'tingkat' => 'X'],
-            ['tahun_ajaran' => date('Y') . '/' . ((int) date('Y') + 1)]
+            ['nama_kelas' => $namaKelas, 'tingkat' => $tingkat],
+            [
+                'tahun_ajaran'  => date('Y') . '/' . ((int) date('Y') + 1),
+                'wali_kelas_id' => $this->defaultWaliKelasId,
+            ]
         );
 
         $siswa->riwayatKelas()->updateOrCreate(
@@ -409,23 +440,37 @@ class SiswaImport implements ToCollection, WithHeadingRow, WithMultipleSheets
         );
     }
 
+    private function normalisasiBaris($row): array
+    {
+        $arr  = $row instanceof Collection ? $row->all() : (array) $row;
+        $norm = [];
+        foreach ($arr as $colKey => $val) {
+            if ($val === null || trim((string) $val) === '') {
+                continue;
+            }
+            $normKey = trim(preg_replace('/_+/', '_', strtolower((string) $colKey)), '_');
+            if ($normKey !== '' && !array_key_exists($normKey, $norm)) {
+                $norm[$normKey] = $val;
+            }
+        }
+        return $norm;
+    }
+
     private function ambilRaw($row, array $kunciList)
     {
-        $arr = $row instanceof Collection ? $row->all() : (array) $row;
+        $arr = is_array($row) ? $row : $this->normalisasiBaris($row);
 
         foreach ($kunciList as $kunci) {
-            if (array_key_exists($kunci, $arr) && $arr[$kunci] !== null && trim((string) $arr[$kunci]) !== '') {
+            if (array_key_exists($kunci, $arr)) {
                 return $arr[$kunci];
             }
         }
 
         foreach ($kunciList as $kunci) {
-            foreach ($arr as $colKey => $val) {
-                $normKey = trim(preg_replace('/_+/', '_', strtolower((string) $colKey)), '_');
-                if ($normKey === $kunci || str_starts_with($normKey, $kunci . '_')) {
-                    if ($val !== null && trim((string) $val) !== '') {
-                        return $val;
-                    }
+            $prefix = $kunci . '_';
+            foreach ($arr as $normKey => $val) {
+                if (str_starts_with($normKey, $prefix)) {
+                    return $val;
                 }
             }
         }

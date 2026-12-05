@@ -114,10 +114,6 @@ class AsesmenImport implements ToCollection, WithMultipleSheets
                         AsesmenKarakteristik::updateOrCreate(['siswa_id' => $siswa->id], $karakteristik);
                     }
 
-                    // Otomatis hitung/perbarui draf rekomendasi mapel pilihan
-                    $tahunAjaran = date('Y') . '/' . ((int) date('Y') + 1);
-                    (new RekomendasiMapelService())->generate($siswa, $tahunAjaran);
-
                     return true;
                 });
 
@@ -129,6 +125,11 @@ class AsesmenImport implements ToCollection, WithMultipleSheets
                     'pesan' => $e->getMessage(),
                 ];
             }
+        }
+
+        if ($this->successCount > 0) {
+            $tahunAjaran = date('Y') . '/' . ((int) date('Y') + 1);
+            (new RekomendasiMapelService())->generateUntukSemuaSiswa($tahunAjaran, true);
         }
     }
 

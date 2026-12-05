@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedSensitiveDecimal;
+use App\Casts\EncryptedSensitiveString;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,8 +27,15 @@ class OrangTua extends Model
     protected function casts(): array
     {
         return [
-            'penghasilan' => 'decimal:2',
+            'penghasilan' => EncryptedSensitiveDecimal::class,
+            'alamat'      => EncryptedSensitiveString::class,
+            'kontak_wa'   => EncryptedSensitiveString::class,
         ];
+    }
+
+    public function getPenghasilanMaskedAttribute(): string
+    {
+        return 'Rp •••••••• (Terenkripsi UU PDP)';
     }
 
     public function siswa(): BelongsTo

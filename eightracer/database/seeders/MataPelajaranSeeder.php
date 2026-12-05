@@ -16,7 +16,6 @@ class MataPelajaranSeeder extends Seeder
             ['Matematika',                        'W', 'Umum', false, null, null],
             ['Bahasa Inggris',                    'W', 'Umum', false, null, null],
             ['Pendidikan Jasmani',                'W', 'Umum', false, null, null],
-            ['Seni Budaya',                       'W', 'Umum', false, null, null],
             ['Sejarah',                           'W', 'Umum', false, null, null],
 
             [
@@ -107,6 +106,38 @@ class MataPelajaranSeeder extends Seeder
                 'Fokus pembelajaran mencakup penyusunan karya tulis ilmiah, kajian sastra Nusantara, jurnalistik, serta retorika dan penyuntingan teks. Didukung oleh kemampuan ekspresi verbal dan analisis wacana.',
                 ['Penulisan Karya Ilmiah', 'Kajian Sastra Nusantara', 'Jurnalistik & Esai', 'Retorika & Penyuntingan'],
             ],
+            [
+                'Antropologi',
+                'P',
+                'IPS',
+                true,
+                'Fokus pembelajaran mencakup kajian kebudayaan manusia, etnografi, keragaman sosial-budaya, serta dinamika perubahan masyarakat lokal dan global. Didukung oleh kepekaan sosial dan kemampuan analisis kualitatif.',
+                ['Etnografi & Kebudayaan', 'Keragaman Sosial-Budaya', 'Sistem Kepercayaan & Adat', 'Perubahan Budaya Global'],
+            ],
+            [
+                'PJOK',
+                'P',
+                'Olahraga',
+                true,
+                'Fokus pembelajaran mencakup pengembangan kebugaran jasmani, teknik olahraga prestasi, fisiologi gerak, serta manajemen kesehatan dan gaya hidup aktif. Didukung oleh kecerdasan kinestetik dan sportivitas.',
+                ['Kebugaran Jasmani', 'Fisiologi & Anatomi Gerak', 'Teknik Olahraga Prestasi', 'Kesehatan & Gizi Olahraga'],
+            ],
+            [
+                'Matematika Dasar',
+                'P',
+                'MIPA',
+                true,
+                'Fokus pembelajaran mencakup penguatan konsep aljabar terapan, aritmetika sosial, statistika dasar, serta pemecahan masalah numerik kontekstual. Didukung oleh ketelitian berhitung dan penalaran logis.',
+                ['Aljabar Terapan', 'Statistika & Peluang Dasar', 'Aritmetika Sosial', 'Pemodelan Numerik Dasar'],
+            ],
+            [
+                'Seni Budaya',
+                'P',
+                'Seni',
+                true,
+                'Fokus pembelajaran mencakup apresiasi dan penciptaan karya seni rupa, musik, tari, maupun teater berbasis kearifan lokal dan ekspresi kreatif modern. Didukung oleh kepekaan estetika dan kreativitas visual.',
+                ['Seni Rupa & Desain', 'Apresiasi Seni Musik', 'Seni Tari & Pertunjukan', 'Karya Kreatif Nusantara'],
+            ],
         ];
 
         foreach ($mapel as [$nama, $jenis, $kelompok, $pilihan, $deskripsi, $topikUtama]) {
@@ -134,6 +165,10 @@ class MataPelajaranSeeder extends Seeder
             'Sosiologi',
             'Geografi',
             'Bahasa Indonesia Tingkat Lanjut',
+            'Antropologi',
+            'PJOK',
+            'Matematika Dasar',
+            'Seni Budaya',
         ])->update(['tersedia_sebagai_pilihan' => false]);
     }
 }

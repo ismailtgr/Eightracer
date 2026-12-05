@@ -18,6 +18,11 @@ class PrestasiMurid extends Model
         'jenis_prestasi',
         'nama_kompetisi',
         'tingkat',
+        'penyelenggara',
+        'bulan',
+        'tahun',
+        'kategori',
+        'deskripsi',
     ];
 
     public function siswa(): BelongsTo

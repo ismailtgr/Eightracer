@@ -18,11 +18,13 @@ class RekomendasiMapelController extends Controller
 
     public function dashboard(): JsonResponse
     {
+        ini_set('max_execution_time', '300');
+        set_time_limit(300);
+
         $totalSiswa = Siswa::count();
 
-        $siswaBelumAdaRek = Siswa::doesntHave('rekomendasiMapel')->get();
-        foreach ($siswaBelumAdaRek as $s) {
-            $this->rekomendasiService->generate($s);
+        if ($totalSiswa > 0 && Siswa::doesntHave('rekomendasiMapel')->exists()) {
+            $this->rekomendasiService->generateUntukSemuaSiswa();
         }
 
         $drafUsulan = Siswa::whereHas('rekomendasiMapel', fn ($q) => $q->where('status', 'draft'))
@@ -42,7 +44,7 @@ class RekomendasiMapelController extends Controller
             $hitungPerMapel[$mp->id] = 0;
         }
 
-        $jumlahSesuai          = 0;
+        $jumlahSesuai           = 0;
         $jumlahPerluPenyesuaian = 0;
         $jumlahPerluPeninjauan  = 0;
         $akumulasiKecocokan     = 0.0;
@@ -61,10 +63,11 @@ class RekomendasiMapelController extends Controller
             }
 
             $rataSkorPaket = (float) $top4->avg('skor_rekomendasi');
+            $minSkorPaket  = (float) $top4->min('skor_rekomendasi');
             $akumulasiKecocokan += $rataSkorPaket;
             $siswaTerhitung++;
 
-            if ($rataSkorPaket >= 75) {
+            if ($rataSkorPaket >= 80 && $minSkorPaket >= 76) {
                 $jumlahSesuai++;
             } elseif ($rataSkorPaket >= 65) {
                 $jumlahPerluPenyesuaian++;
@@ -332,28 +335,12 @@ class RekomendasiMapelController extends Controller
     public function generateAll(Request $request): JsonResponse
     {
         $tahunAjaran = $request->input('tahun_ajaran', date('Y') . '/' . ((int) date('Y') + 1));
-        $diproses    = 0;
-        $dilewati    = 0;
-
-        foreach (Siswa::cursor() as $siswa) {
-            $terkunci = $siswa->rekomendasiMapel()
-                ->where('tahun_ajaran', $tahunAjaran)
-                ->whereIn('status', ['dikunci', 'diterbitkan'])
-                ->exists();
-
-            if ($terkunci) {
-                $dilewati++;
-                continue;
-            }
-
-            $this->rekomendasiService->generate($siswa, $tahunAjaran);
-            $diproses++;
-        }
+        $hasil       = $this->rekomendasiService->generateUntukSemuaSiswa($tahunAjaran, true);
 
         return response()->json([
             'message'                 => 'Proses generate draf rekomendasi seluruh siswa selesai.',
-            'siswa_diproses'          => $diproses,
-            'siswa_dilewati_terkunci' => $dilewati,
+            'siswa_diproses'          => $hasil['diproses'],
+            'siswa_dilewati_terkunci' => $hasil['dilewati'],
         ]);
     }
 
@@ -418,7 +405,16 @@ class RekomendasiMapelController extends Controller
             ?: $this->rekomendasiService->buatFokusPenguatanMateri($namaMapel, $probFloat);
 
         $catatanEvaluasi = $r->catatan_evaluasi_akademik
-            ?: $this->rekomendasiService->buatCatatanEvaluasiAkademik($namaMapel, $probFloat, $probFloat, $probFloat);
+            ?: $this->rekomendasiService->buatCatatanEvaluasiAkademik(
+                $namaMapel,
+                $probFloat,
+                $probFloat,
+                (float) ($infoKurikulum['skor'] ?? $probFloat),
+                $infoKurikulum['keterangan'] ?? null
+            );
+
+        $deskripsiFokus = $this->rekomendasiService->ambilDeskripsiMapel($r->mataPelajaran, $namaMapel);
+        $topikUtama     = $this->rekomendasiService->ambilTopikUtamaMapel($r->mataPelajaran, $namaMapel);
 
         return [
             'id'                      => $r->id,
@@ -448,8 +444,8 @@ class RekomendasiMapelController extends Controller
             ],
 
             'silabus_fase_f' => [
-                'deskripsi_fokus' => $r->mataPelajaran?->deskripsi,
-                'topik_utama'     => $r->mataPelajaran?->topik_utama ?? [],
+                'deskripsi_fokus' => $deskripsiFokus,
+                'topik_utama'     => $topikUtama,
             ],
 
             'strategi_belajar_mandiri' => [
