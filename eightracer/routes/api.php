@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\AlumniFormController;
 use App\Http\Controllers\Api\PerguruanTinggiController;
 use App\Http\Controllers\Api\AlumniController;
 use App\Http\Controllers\Api\AlumniStatistikController;
+use App\Http\Controllers\Api\RasionalisasiController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login',    [AuthController::class, 'login']);
@@ -34,9 +35,15 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::post('/alumni/import', [AlumniImportController::class, 'import']);
+    Route::post('/rasionalisasi/hitung-ulang-ambang', [RasionalisasiController::class, 'hitungUlangAmbang']);
+    Route::post('/rasionalisasi/hitung', [RasionalisasiController::class, 'hitung']);
+
+    Route::get('/prodi', [RasionalisasiController::class, 'prodi']);
+    Route::get('/rasionalisasi/profil', [RasionalisasiController::class, 'profil']);
+    Route::get('/rasionalisasi/riwayat', [RasionalisasiController::class, 'riwayat']);
 });
-    Route::prefix('alumni')->group(function () {
-        Route::get('/', [AlumniController::class, 'index']);
-        Route::get('/filter-options', [AlumniController::class, 'filterOptions']);
-        Route::get('/{id}', [AlumniController::class, 'show']);
-    });
+Route::prefix('alumni')->group(function () {
+    Route::get('/', [AlumniController::class, 'index']);
+    Route::get('/filter-options', [AlumniController::class, 'filterOptions']);
+    Route::get('/{id}', [AlumniController::class, 'show']);
+});
