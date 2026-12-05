@@ -10,7 +10,7 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-   public function up(): void
+    public function up(): void
     {
         Schema::table('hasil_rasionalisasi', function (Blueprint $table) {
             // Prodi "Lainnya": nama bebas + snapshot daya tampung/peminat per hitung.
@@ -24,7 +24,7 @@ return new class extends Migration
         Schema::table('hasil_rasionalisasi', function (Blueprint $table) {
             $table->dropForeign(['program_studi_id']);
         });
-        DB::statement('ALTER TABLE hasil_rasionalisasi MODIFY program_studi_id BIGINT UNSIGNED NULL');
+        $this->setProgramStudiIdNullable(true);
         Schema::table('hasil_rasionalisasi', function (Blueprint $table) {
             $table->foreign('program_studi_id')->references('id')->on('program_studi')->cascadeOnDelete();
         });
@@ -35,10 +35,25 @@ return new class extends Migration
         Schema::table('hasil_rasionalisasi', function (Blueprint $table) {
             $table->dropForeign(['program_studi_id']);
         });
-        DB::statement('ALTER TABLE hasil_rasionalisasi MODIFY program_studi_id BIGINT UNSIGNED NOT NULL');
+        $this->setProgramStudiIdNullable(false);
         Schema::table('hasil_rasionalisasi', function (Blueprint $table) {
             $table->foreign('program_studi_id')->references('id')->on('program_studi')->cascadeOnDelete();
             $table->dropColumn(['program_studi_nama_bebas', 'daya_tampung_snbp', 'peminat_snbp', 'sumber_ambang']);
         });
+    }
+
+    /**
+     * Ubah nullability program_studi_id sesuai driver database.
+     * MySQL pakai MODIFY, PostgreSQL (Supabase) pakai ALTER COLUMN.
+     */
+    private function setProgramStudiIdNullable(bool $nullable): void
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            $action = $nullable ? 'DROP NOT NULL' : 'SET NOT NULL';
+            DB::statement("ALTER TABLE hasil_rasionalisasi ALTER COLUMN program_studi_id {$action}");
+        } else {
+            $null = $nullable ? 'NULL' : 'NOT NULL';
+            DB::statement("ALTER TABLE hasil_rasionalisasi MODIFY program_studi_id BIGINT UNSIGNED {$null}");
+        }
     }
 };
