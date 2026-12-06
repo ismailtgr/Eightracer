@@ -19,6 +19,7 @@ class StudyTracer extends Model
         'buku_alumni_id',
         'strata_pendidikan',
         'program_studi',
+        'program_studi_id',
         'jalur_masuk',
         'sub_jalur_mandiri',
         'pilihan_ke',
@@ -29,6 +30,9 @@ class StudyTracer extends Model
         'is_pelamar_kipk',
         'izinkan_tampil_di_buku',
         'tanggal_pengisian',
+        'peringkat_eligible_pdss',
+        'is_memiliki_sertifikat_snbp',
+        'deskripsi_sertifikat_snbp',
     ];
 
     protected function casts(): array
@@ -39,6 +43,8 @@ class StudyTracer extends Model
             'is_pelamar_kipk' => 'boolean',
             'izinkan_tampil_di_buku' => 'boolean',
             'tanggal_pengisian' => 'date:Y-m-d',
+            'peringkat_eligible_pdss' => 'integer',
+            'is_memiliki_sertifikat_snbp' => 'boolean',
         ];
     }
 
@@ -50,6 +56,11 @@ class StudyTracer extends Model
     public function perguruanTinggi(): BelongsTo
     {
         return $this->belongsTo(PerguruanTinggi::class, 'perguruan_tinggi_id');
+    }
+
+    public function programStudi(): BelongsTo
+    {
+        return $this->belongsTo(ProgramStudi::class, 'program_studi_id');
     }
 
     public function bukuAlumni(): BelongsTo
