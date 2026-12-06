@@ -257,7 +257,7 @@ class RasionalisasiService
                 ['klaster_id' => $prodi->klaster_id, 'sumber' => 'fallback_klaster'],
                 ['perguruan_tinggi_id' => $prodi->perguruan_tinggi_id, 'sumber' => 'fallback_pt'],
             ] as $fb) {
-                if (empty($fb['klaster_id'] ?? $fb['perguruan_tinggi_id'])) {
+                if (empty($fb['klaster_id'] ?? $fb['perguruan_tinggi_id'] ?? null)) {
                     continue;
                 }
 
