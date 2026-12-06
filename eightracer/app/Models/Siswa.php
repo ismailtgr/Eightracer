@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedSensitiveString;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 
 class Siswa extends Model
 {
@@ -18,6 +20,10 @@ class Siswa extends Model
         'nis',
         'nama_lengkap',
         'nama_panggilan',
+        'foto_profil',
+        'email',
+        'asal_smp',
+        'tahun_lulus_smp',
         'jenis_kelamin',
         'tempat_lahir',
         'tanggal_lahir',
@@ -39,7 +45,8 @@ class Siswa extends Model
     {
         return [
             'tanggal_lahir' => 'date:Y-m-d',
-            'nilai_tka' => 'decimal:2',
+            'nilai_tka'     => 'decimal:2',
+            'alamat_rumah'  => EncryptedSensitiveString::class,
         ];
     }
 
@@ -158,6 +165,21 @@ class Siswa extends Model
         return $this->hasMany(AlumniProgress::class, 'siswa_id');
     }
 
+    public function minatProdi(): HasMany
+    {
+        return $this->hasMany(MinatProdiSiswa::class, 'siswa_id')->orderBy('prioritas');
+    }
+
+    public function skRekomendasiMapel(): HasOne
+    {
+        return $this->hasOne(SkRekomendasiMapel::class, 'siswa_id');
+    }
+
+    public function catatanBimbingan(): HasMany
+    {
+        return $this->hasMany(CatatanBimbingan::class, 'siswa_id');
+    }
+
     public function rekomendasiBeasiswa(): HasMany
     {
         return $this->hasMany(RekomendasiBeasiswa::class, 'siswa_id');
@@ -171,5 +193,212 @@ class Siswa extends Model
     public function citaCita(): BelongsToMany
     {
         return $this->belongsToMany(CitaCita::class, 'cita_cita_siswa', 'siswa_id', 'cita_cita_id')->withPivot('prioritas');
+    }
+
+    public function getInisialAttribute(): string
+    {
+        $kata = preg_split('/\s+/', trim((string) $this->nama_lengkap)) ?: [];
+
+        $huruf1 = substr($kata[0] ?? 'S', 0, 1);
+        $huruf2 = isset($kata[1]) ? substr($kata[1], 0, 1) : substr($kata[0] ?? 'M', 1, 1);
+
+        return strtoupper($huruf1 . $huruf2);
+    }
+
+    public function getFotoProfilUrlAttribute(): ?string
+    {
+        if (!$this->foto_profil) {
+            return null;
+        }
+
+        $path = ltrim($this->foto_profil, '/');
+        if (!app()->runningInConsole() && request()) {
+            return request()->getSchemeAndHttpHost() . '/storage/' . $path;
+        }
+
+        return asset('storage/' . $path);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // LOGIKA DETEKSI TINGKAT KELAS & GRADE-BASED ACCESS CONTROL (FASE E vs FASE F)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Mengambil entitas Kelas aktif terbaru milik siswa.
+     */
+    public function kelasAktif(): ?Kelas
+    {
+        if ($this->relationLoaded('riwayatKelas')) {
+            return $this->riwayatKelas->last()?->kelas;
+        }
+
+        return $this->riwayatKelas()->with('kelas')->latest('id')->first()?->kelas;
+    }
+
+    /**
+     * Mendeteksi tingkat kelas aktif siswa secara dinamis ('X', 'XI', atau 'XII').
+     */
+    public function deteksiTingkatKelas(): string
+    {
+        $kelas = $this->kelasAktif();
+        $raw   = strtoupper(trim((string) ($kelas?->tingkat ?: $kelas?->nama_kelas ?: 'X')));
+
+        if (str_starts_with($raw, 'XII') || str_starts_with($raw, '12') || preg_match('/\b(XII|12)\b/', $raw)) {
+            return 'XII';
+        }
+
+        if (str_starts_with($raw, 'XI') || str_starts_with($raw, '11') || preg_match('/\b(XI|11)\b/', $raw)) {
+            return 'XI';
+        }
+
+        return 'X';
+    }
+
+    /**
+     * Label tingkat kelas numerik ('Kelas 10', 'Kelas 11', 'Kelas 12').
+     */
+    public function labelTingkatKelas(): string
+    {
+        return match ($this->deteksiTingkatKelas()) {
+            'XII'   => 'Kelas 12',
+            'XI'    => 'Kelas 11',
+            default => 'Kelas 10',
+        };
+    }
+
+    /**
+     * Mendeteksi Fase Kurikulum Merdeka berdasarkan tingkat kelas:
+     * - Kelas 10 (X)      => Fase E (Fokus Inti Peminatan)
+     * - Kelas 11 & 12     => Fase F (Ekstensi Longitudinal Berkelanjutan)
+     */
+    public function deteksiFaseKurikulum(): string
+    {
+        return $this->deteksiTingkatKelas() === 'X' ? 'Fase E' : 'Fase F';
+    }
+
+    public function apakahKelas10FaseE(): bool
+    {
+        return $this->deteksiTingkatKelas() === 'X';
+    }
+
+    public function apakahKelas11Atau12FaseF(): bool
+    {
+        return in_array($this->deteksiTingkatKelas(), ['XI', 'XII'], true);
+    }
+
+    /**
+     * Mengecek apakah SK Rekomendasi Mapil siswa sudah divalidasi/diterbitkan oleh Guru BK.
+     */
+    public function apakahSkSudahTerbit(): bool
+    {
+        $skStatus = $this->relationLoaded('skRekomendasiMapel')
+            ? $this->skRekomendasiMapel?->status
+            : $this->skRekomendasiMapel()->value('status');
+
+        if ($skStatus === 'diterbitkan') {
+            return true;
+        }
+
+        if ($this->relationLoaded('rekomendasiMapel')) {
+            return $this->rekomendasiMapel->contains(fn ($r) => in_array($r->status, ['dikunci', 'diterbitkan'], true));
+        }
+
+        return $this->rekomendasiMapel()->whereIn('status', ['dikunci', 'diterbitkan'])->exists();
+    }
+
+    /**
+     * Mengambil tepat 4 Mata Pelajaran Pilihan yang tertera pada SK Rekomendasi Mapil siswa.
+     *
+     * @return Collection<int, MataPelajaran>
+     */
+    public function ambilPaket4MapelSk(): Collection
+    {
+        $skorByMapel = ($this->relationLoaded('rekomendasiMapel')
+            ? $this->rekomendasiMapel
+            : $this->rekomendasiMapel()->get(['mata_pelajaran_id', 'skor_rekomendasi']))
+            ->mapWithKeys(fn ($r) => [(int) $r->mata_pelajaran_id => (float) $r->skor_rekomendasi]);
+
+        $pilihanResmi = ($this->relationLoaded('pilihanMapelSiswa')
+            ? $this->pilihanMapelSiswa
+            : $this->pilihanMapelSiswa()->with('mataPelajaran')->get())
+            ->pluck('mataPelajaran')
+            ->filter()
+            ->sortByDesc(fn ($m) => $skorByMapel[(int) $m->id] ?? 0.0)
+            ->take(4)
+            ->values();
+
+        if ($pilihanResmi->count() === 4) {
+            return $pilihanResmi;
+        }
+
+        $top4Rekomendasi = ($this->relationLoaded('rekomendasiMapel')
+            ? $this->rekomendasiMapel->sortByDesc('skor_rekomendasi')
+            : $this->rekomendasiMapel()->with('mataPelajaran')->orderByDesc('skor_rekomendasi')->take(4)->get())
+            ->take(4)
+            ->pluck('mataPelajaran')
+            ->filter()
+            ->values();
+
+        return $top4Rekomendasi;
+    }
+
+    /**
+     * Menghasilkan matriks Kontrol Akses Berbasis Peran & Tingkat Kelas (Grade & Role-Based Access Control).
+     */
+    public function kontrolAksesMenu(): array
+    {
+        $tingkat   = $this->deteksiTingkatKelas();
+        $labelKls  = $this->labelTingkatKelas();
+        $fase      = $this->deteksiFaseKurikulum();
+        $isKelas10 = $this->apakahKelas10FaseE();
+        $skTerbit  = $this->apakahSkSudahTerbit();
+        $paket4Sk  = $this->ambilPaket4MapelSk();
+
+        if ($isKelas10) {
+            return [
+                'tingkat_kelas'                     => 'X',
+                'label_tingkat_kelas'               => $labelKls,
+                'fase_kurikulum'                    => 'Fase E',
+                'mode_modul'                        => 'FOKUS_INTI_PEMINATAN',
+                'nama_modul'                        => 'Fokus Inti Peminatan (Kelas 10 - Fase E)',
+                'akses_profil'                      => true,
+                'akses_nilai_rapor_smt1'            => true,
+                'akses_kartu_rekomendasi'           => $skTerbit,
+                'akses_status_validasi_sk'          => true,
+                'akses_input_nilai_mandiri_berkala' => $skTerbit,
+                'status_evaluasi'                   => $skTerbit ? 'INPUT_MANDIRI_TERBUKA' : 'BELUM_DIVALIDASI',
+                'sk_rekomendasi_terbit'             => $skTerbit,
+                'paket_4_mapel_sk'                  => $paket4Sk->map(fn ($m) => [
+                    'id'         => $m->id,
+                    'nama_mapel' => $m->nama_mapel,
+                    'kelompok'   => $m->kelompok,
+                ])->values(),
+                'keterangan_akses'                  => 'Siswa terdeteksi berada di Kelas 10 (Fase E - Fokus Inti Peminatan). Anda dapat melihat profil, nilai rapor acuan Semester 1, 4 kartu Rekomendasi Mapel Pilihan otomatis, serta memantau status penerbitan SK oleh Guru BK. Menu input mandiri nilai rapor berkala dikunci karena ekstensi longitudinal baru dimulai pada Kelas 11–12 (Fase F, mulai Semester 3).',
+            ];
+        }
+
+        // Kelas 11 atau 12 (Fase F - Ekstensi Berkelanjutan mulai Semester 3)
+        return [
+            'tingkat_kelas'                     => $tingkat,
+            'label_tingkat_kelas'               => $labelKls,
+            'fase_kurikulum'                    => 'Fase F',
+            'mode_modul'                        => 'EKSTENSI_LONGITUDINAL_FASE_F',
+            'nama_modul'                        => "Modul Ekstensi Longitudinal ({$labelKls} - Fase F)",
+            'akses_profil'                      => true,
+            'akses_nilai_rapor_smt1'            => true,
+            'akses_kartu_rekomendasi'           => $skTerbit,
+            'akses_status_validasi_sk'          => true,
+            'akses_input_nilai_mandiri_berkala' => $skTerbit,
+            'status_evaluasi'                   => $skTerbit ? 'INPUT_MANDIRI_TERBUKA' : 'BELUM_DIVALIDASI',
+            'semester_ekstensi_aktif'           => [3, 4, 5, 6],
+            'sk_rekomendasi_terbit'             => $skTerbit,
+            'tujuan_validasi'                   => 'Panel Validasi Wali Kelas',
+            'paket_4_mapel_sk'                  => $paket4Sk->map(fn ($m) => [
+                'id'         => $m->id,
+                'nama_mapel' => $m->nama_mapel,
+                'kelompok'   => $m->kelompok,
+            ])->values(),
+            'keterangan_akses'                  => "Siswa terdeteksi berada di {$labelKls} (Fase F - Ekstensi Longitudinal). Formulir Input Mandiri Nilai Rapor Berkala (Semester 3–6) telah aktif khusus untuk 4 mata pelajaran pilihan yang tertera pada SK Rekomendasi Mapil Anda dan diarahkan ke panel validasi Wali Kelas.",
+        ];
     }
 }
