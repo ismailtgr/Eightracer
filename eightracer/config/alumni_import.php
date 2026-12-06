@@ -115,5 +115,21 @@ return [
             'jalur_masuk' => 'MANDIRI',
             'mode'        => 'update_skor',
         ],
+        'Prestasi' => [
+            'nama'       => 'NAMA LENGKAP',
+            'strata'     => '4',
+            'pt'         => 'PTN',
+            'prodi'      => 'PROGRAM STUDI',
+            'sertifikat' => 'SERTIF',
+            'mode'       => 'prestasi',
+        ],
+        'SERTIFIKAT SNBP' => [
+            'nama' => 'NAMA LENGKAP',
+            'pt' => 'PTN',
+            'prodi' => 'PROGRAM STUDI',
+            'strata' => '3',
+            'sertifikat' => 'SERTIF',
+            'mode' => 'prestasi',
+        ],
     ],
 ];
