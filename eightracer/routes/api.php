@@ -28,7 +28,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me',      [AuthController::class, 'me']);
 });
 
-// Import alumni (di luar cakupan B1) dibiarkan seperti semula
 Route::post('/alumni/import', [AlumniImportController::class, 'import']);
 
 Route::middleware(['auth:sanctum', 'role:administrator,guru'])->group(function () {

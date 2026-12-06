@@ -22,6 +22,16 @@ class NilaiRaporImportController extends Controller
 
         $gagal = count($import->errors);
 
+        if ($import->successCount === 0) {
+            return response()->json([
+                'message'      => $import->errors[0]['pesan'] ?? 'Format kolom atau isi file Nilai Rapor tidak sesuai. Tidak ada data yang berhasil diimpor.',
+                'berhasil'     => 0,
+                'dilewati'     => $import->skippedCount,
+                'gagal'        => max(1, $gagal),
+                'error_detail' => $import->errors,
+            ], 422);
+        }
+
         return response()->json([
             'message'      => 'Import nilai rapor selesai',
             'berhasil'     => $import->successCount,

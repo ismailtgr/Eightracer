@@ -75,6 +75,11 @@ class Guru extends Model
             return null;
         }
 
-        return asset('storage/' . ltrim($this->foto_profil, '/'));
+        $path = ltrim($this->foto_profil, '/');
+        if (!app()->runningInConsole() && request()) {
+            return request()->getSchemeAndHttpHost() . '/storage/' . $path;
+        }
+
+        return asset('storage/' . $path);
     }
 }

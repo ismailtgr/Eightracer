@@ -123,7 +123,7 @@ class RekomendasiMapelService
     ];
 
     private const KURIKULUM_PRODI = [
-        // === RUMPUN ILMU: HUMANIORA (1 - 5) ===
+    
         [
             'no'                      => 1,
             'kelompok_prodi'          => 'Seni',
@@ -170,7 +170,6 @@ class RekomendasiMapelService
             'mapel_pilihan_pendukung' => ['Bahasa Indonesia Tingkat Lanjut', 'Bahasa Inggris Tingkat Lanjut', 'Ekonomi'],
         ],
 
-        // === RUMPUN ILMU: ILMU SOSIAL (6 - 9) ===
         [
             'no'                      => 6,
             'kelompok_prodi'          => 'Sosial',
@@ -757,6 +756,7 @@ class RekomendasiMapelService
     ];
 
     private const PETA_PROFESI_KE_KELOMPOK = [
+        // Kedokteran & Kesehatan
         'dokter gigi'      => 37,
         'dokter hewan'     => 38,
         'dokter'           => 36,

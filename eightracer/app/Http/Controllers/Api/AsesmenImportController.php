@@ -22,6 +22,17 @@ class AsesmenImportController extends Controller
 
         $gagal = count($import->errors);
 
+        if ($import->successCount === 0) {
+            return response()->json([
+                'message'      => $import->errors[0]['pesan'] ?? 'Format kolom atau isi file Asesmen RIASEC & MI tidak sesuai. Tidak ada data yang berhasil diimpor.',
+                'berhasil'     => 0,
+                'dilewati'     => $import->skippedCount,
+                'peringatan'   => $import->peringatan,
+                'gagal'        => max(1, $gagal),
+                'error_detail' => $import->errors,
+            ], 422);
+        }
+
         return response()->json([
             'message'      => 'Import asesmen (RIASEC & Multiple Intelligence) selesai',
             'berhasil'     => $import->successCount,
