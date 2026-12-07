@@ -58,7 +58,7 @@ class ScholarshipRecommendationService
             $snapshot['konteks'] = $profile['jenjang'] !== $profile['target_jenjang'] ? 'Persiapan jenjang berikutnya' : 'Jenjang saat ini';
             $candidates[] = ['beasiswa_id' => $beasiswa->id, 'beasiswa' => $snapshot, 'evaluasi' => $evaluation];
             // Descriptions are catalog content, not instructions, and stay inside the local ranker.
-            $documents[$beasiswa->id] = (string) $beasiswa->deskripsi;
+            $documents[$beasiswa->id] = app(ScholarshipCatalogDocument::class)->document($beasiswa);
         }
         abort_if(count($candidates) === 0, 422, 'Belum ada beasiswa aktif yang sesuai jenjang.');
         [$candidates, $ml] = $this->ranker->rank($candidates, $documents, $profile['ml_interest_document']);
