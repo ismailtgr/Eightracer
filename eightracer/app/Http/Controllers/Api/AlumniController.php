@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 
 class AlumniController extends Controller
 {
+    private const DIRECTORY_RELATIONS = ['siswa.riwayatKelas.kelas', 'perguruanTinggi', 'prestasi'];
+
     public function index(Request $request)
     {
         $validated = $request->validate([
@@ -20,7 +22,7 @@ class AlumniController extends Controller
         ]);
 
         $query = StudyTracer::query()
-            ->with(['siswa', 'perguruanTinggi', 'prestasi']);
+            ->with(self::DIRECTORY_RELATIONS);
 
         if (! empty($validated['univ'])) {
             $univ = trim($validated['univ']);
@@ -63,7 +65,7 @@ class AlumniController extends Controller
 
     public function show($id)
     {
-        $st = StudyTracer::with(['siswa', 'perguruanTinggi', 'prestasi'])->find($id);
+        $st = StudyTracer::with(self::DIRECTORY_RELATIONS)->find($id);
 
         if (! $st) {
             return response()->json([
@@ -82,17 +84,41 @@ class AlumniController extends Controller
     private function formatAlumni(StudyTracer $st, bool $detail): array
     {
         $tahunLulus = $st->siswa->tahun_lulus ?? null;
+        $kelasTerakhir = $st->siswa?->riwayatKelas
+            ?->sortByDesc('id')
+            ->first(fn ($riwayat) => $riwayat->kelas !== null)
+            ?->kelas?->nama_kelas;
 
-        $sertifikat = $st->prestasi->map(fn($p) => [
-            'nama_kompetisi' => $p->nama_kompetisi,
-            'tingkat'        => $p->tingkat,
-            'peringkat'      => $p->peringkat,
-            'tahun'          => $p->tahun,
-        ])->values();
+        $sertifikat = $st->prestasi->map(function ($prestasi) {
+            $nama = $prestasi->nama_kompetisi;
+            if ($nama === 'Lampiran Prestasi' && filled($prestasi->bidang)) {
+                $nama = $prestasi->bidang;
+            }
+
+            return [
+                'nama_kompetisi' => $nama,
+                'tingkat'        => $prestasi->tingkat,
+                'peringkat'      => $prestasi->peringkat,
+                'tahun'          => $prestasi->tahun,
+            ];
+        })->values();
+
+        if ($st->is_memiliki_sertifikat_snbp) {
+            $deskripsi = preg_split('/\R/u', $st->deskripsi_sertifikat_snbp ?? '') ?: [];
+            foreach ($deskripsi as $baris) {
+                $baris = trim($baris);
+                if ($baris !== '' && $baris !== '-' && ! $sertifikat->contains(
+                    fn ($data) => strcasecmp(trim($data['nama_kompetisi'] ?? ''), $baris) === 0
+                )) {
+                    $sertifikat->push(['nama_kompetisi' => $baris, 'tingkat' => null, 'peringkat' => null, 'tahun' => null]);
+                }
+            }
+        }
 
         $base = [
             'id'                 => $st->id,
             'nama'               => $st->siswa->nama_lengkap ?? null,
+            'kelas'              => $kelasTerakhir,
             'tahun_lulus'        => $tahunLulus,
             'univ'               => $st->perguruanTinggi->nama_pt ?? null,
             'univ_singkat'       => $st->perguruanTinggi->nama_singkat ?? null,
@@ -106,7 +132,9 @@ class AlumniController extends Controller
             'status_penerimaan'  => $st->status_penerimaan,
             'nilai_rapor'        => $st->nilai_rapor_pendaftaran,
             'skor_utbk'          => $st->skor_utbk,
-            'is_kipk'            => (bool) $st->is_pelamar_kipk,
+            'is_kipk'            => $st->is_pelamar_kipk,
+            'status_pdss'        => $st->peringkat_eligible_pdss > 0 ? 'Eligible' : null,
+            'is_memiliki_sertifikat_snbp' => $st->is_memiliki_sertifikat_snbp,
             'sertifikat'         => $sertifikat,
         ];
 
