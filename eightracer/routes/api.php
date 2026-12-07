@@ -171,6 +171,7 @@ Route::middleware(['auth:sanctum', 'role:guru,administrator'])->group(function (
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/rasionalisasi/hitung', [RasionalisasiController::class, 'hitung']);
     Route::get('/prodi', [RasionalisasiController::class, 'prodi']);
+    Route::get('/rasionalisasi/siswa', [RasionalisasiController::class, 'cariSiswa']);
     Route::get('/rasionalisasi/profil', [RasionalisasiController::class, 'profil']);
     Route::get('/rasionalisasi/riwayat', [RasionalisasiController::class, 'riwayat']);
 });

@@ -9,10 +9,12 @@ use Illuminate\Http\Request;
 use App\Services\RasionalisasiService;
 use App\Models\HasilEligibilitas;
 use App\Models\HasilRasionalisasi;
+use App\Models\Kelas;
 use App\Models\NilaiRapor;
 use App\Models\PeriodeEligibilitas;
 use App\Models\PrestasiMurid;
 use App\Models\ProgramStudi;
+use App\Models\RiwayatKelas;
 use App\Models\Siswa;
 
 class RasionalisasiController extends Controller
@@ -110,6 +112,66 @@ class RasionalisasiController extends Controller
         ]);
     }
 
+    public function cariSiswa(Request $request): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, ['administrator', 'guru'], true), 403);
+
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'kelas' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($validated['search'] ?? '');
+        $kelas = $validated['kelas'] ?? null;
+        $kelasTerdaftar = Kelas::whereIn('tingkat', ['XII', '12'])
+            ->distinct()->orderBy('nama_kelas')->pluck('nama_kelas');
+
+        if ($search === '') {
+            return response()->json(['data' => [], 'kelas' => $kelasTerdaftar]);
+        }
+
+        $periode = PeriodeEligibilitas::where('is_active', true)->first();
+        $riwayatTerakhir = RiwayatKelas::selectRaw('MAX(id)')->groupBy('siswa_id');
+        $pola = '%' . mb_strtolower($search) . '%';
+
+        $siswa = Siswa::query()
+            ->select('id', 'nama_lengkap', 'nisn')
+            ->with([
+                'riwayatKelas' => fn ($query) => $query->whereIn('riwayat_kelas.id', $riwayatTerakhir)->with('kelas'),
+                'hasilEligibilitas' => fn ($query) => $query->where('periode_id', $periode?->id),
+            ])
+            ->where(function ($query) use ($pola) {
+                $query->whereRaw('LOWER(nama_lengkap) LIKE ?', [$pola])
+                    ->orWhereRaw('LOWER(nisn) LIKE ?', [$pola]);
+            })
+            ->where(function ($query) use ($kelas, $periode, $riwayatTerakhir) {
+                $query->whereHas('riwayatKelas', function ($riwayat) use ($kelas, $riwayatTerakhir) {
+                    $riwayat->whereIn('riwayat_kelas.id', $riwayatTerakhir)
+                        ->whereHas('kelas', fn ($dataKelas) => $dataKelas
+                            ->whereIn('tingkat', ['XII', '12'])
+                            ->when($kelas !== null, fn ($filter) => $filter->where('nama_kelas', $kelas)));
+                });
+
+                if ($kelas === null && $periode) {
+                    $query->orWhere(fn ($tanpaKelas) => $tanpaKelas->doesntHave('riwayatKelas')
+                        ->whereHas('hasilEligibilitas', fn ($hasil) => $hasil->where('periode_id', $periode->id)));
+                }
+            })
+            ->orderBy('nama_lengkap')
+            ->limit(20)
+            ->get();
+
+        return response()->json([
+            'data' => $siswa->map(fn (Siswa $item) => [
+                'siswa_id' => $item->id,
+                'nama' => $item->nama_lengkap,
+                'nisn' => $item->nisn,
+                'kelas' => $item->riwayatKelas->first()?->kelas?->nama_kelas,
+                'status_eligible' => $item->hasilEligibilitas->first()?->status_eligible,
+            ]),
+            'kelas' => $kelasTerdaftar,
+        ]);
+    }
+
     /**
      * Tahap 4b — GET /rasionalisasi/profil
      * Profil siswa untuk kartu read-only di kalkulator.
@@ -126,6 +188,7 @@ class RasionalisasiController extends Controller
         $rataPerSemester = NilaiRapor::where('siswa_id', $siswa->id)
             ->selectRaw('semester, AVG(nilai_akhir) as rata')
             ->whereBetween('semester', [1, 5])
+            ->whereNotNull('nilai_akhir')
             ->groupBy('semester')
             ->orderBy('semester')
             ->pluck('rata', 'semester');
