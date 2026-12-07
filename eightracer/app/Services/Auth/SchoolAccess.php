@@ -17,7 +17,7 @@ class SchoolAccess
     public static function isStaff(?User $user): bool
     {
         if ($user?->role === 'administrator') {
-            return true;
+            return $user->email_verified_at !== null;
         }
         if (! $user || $user->role !== 'guru' || ! $user->email_verified_at || ! self::schoolEmail($user->email) || ! Schema::hasTable('school_staff_grants')) {
             return false;

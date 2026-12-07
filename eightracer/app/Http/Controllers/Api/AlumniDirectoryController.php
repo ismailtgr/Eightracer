@@ -105,7 +105,7 @@ class AlumniDirectoryController extends Controller
     public function show(Request $request, int $id)
     {
         $request->validate(['timeline_complete' => 'sometimes|boolean']);
-        $record = $this->base()->with([...$this->relations(), 'siswa.riwayatKelas.kelas', 'alumniProgress.alumniProgressBeasiswa.beasiswa'])->findOrFail($id);
+        $record = $this->base()->with([...$this->relations(), 'prestasi', 'siswa.riwayatKelas.kelas', 'alumniProgress.alumniProgressBeasiswa.beasiswa'])->findOrFail($id);
         $timeline = app(AlumniTimeline::class);
         $complete = $timeline->isComplete($record);
         abort_if($request->boolean('timeline_complete') && !$complete, 404);
@@ -130,6 +130,7 @@ class AlumniDirectoryController extends Controller
                     'beasiswa_id' => $b->beasiswa_id, 'nominal_beasiswa' => $b->nominal_beasiswa,
                     'nama_beasiswa' => $b->beasiswa_snapshot['nama_beasiswa'] ?? $b->beasiswa?->nama_beasiswa,
                     'status' => $b->status_beasiswa,
+                    'keterangan_durasi' => $b->beasiswa_snapshot['keterangan_durasi'] ?? null,
                 ])->values(),
             ])->values(),
         ];

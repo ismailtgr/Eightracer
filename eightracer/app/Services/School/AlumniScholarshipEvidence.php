@@ -43,6 +43,9 @@ class AlumniScholarshipEvidence
             if ($negative) { $kip = false; $kipSource = 'school_spreadsheet'; }
         }
         $conflict = $kip === false && isset($programs['kip']) && in_array($programs['kip']['status'], ['diterima', 'catatan_sekolah'], true);
+        if ($kip === false && ($programs['kip']['source'] ?? null) === 'school_spreadsheet') {
+            unset($programs['kip']);
+        }
         $items = array_values($programs);
         usort($items, fn ($a, $b) => strcasecmp($a['nama_beasiswa'], $b['nama_beasiswa']));
         return ['penerima_kipk' => $kip, 'kip_source' => $kipSource, 'needs_review' => $conflict,

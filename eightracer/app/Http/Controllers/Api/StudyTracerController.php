@@ -95,7 +95,9 @@ class StudyTracerController extends Controller
     {
         $preview = app(\App\Services\School\LocalStudentPreview::class);
         if ($preview->enabled($r)) {
-            $result = $this->query($r)->where('status_penerimaan', 'diterima')->latest('id')
+            $result = $this->query($r)->where('status_penerimaan', 'diterima')
+                ->with(['prestasi', 'alumniProgress' => fn ($q) => $q->where('is_current', true)->orderByRaw('tanggal_update DESC NULLS LAST')->orderByDesc('id')])
+                ->latest('id')
                 ->paginate($r->integer('per_page', 20))->through(fn ($t) => $preview->admission($t))->toArray();
             if ($r->boolean('include_filters')) {
                 $visible = StudyTracer::where('status_penerimaan', 'diterima')->with(['siswa','perguruanTinggi'])->get();
@@ -130,13 +132,48 @@ class StudyTracerController extends Controller
 
     public function studentShow(Request $request, int $id, AlumniService $service)
     {
-        $record = StudyTracer::where('status_penerimaan', 'diterima')
+        $preview = app(\App\Services\School\LocalStudentPreview::class);
+        if ($preview->enabled($request)) {
+            $row = StudyTracer::where('status_penerimaan', 'diterima')->with(['siswa', 'perguruanTinggi', 'prestasi'])->findOrFail($id);
+            $progress = $row->alumniProgress()
+                ->where('siswa_id', $row->siswa_id)
+                ->where('is_current', true)
+                ->whereNotNull('semester')
+                ->with('alumniProgressBeasiswa.beasiswa')
+                ->orderBy('semester')->orderBy('tanggal_update')->orderBy('id')
+                ->get()->map(fn ($p) => $service->progress($p))->values();
+            $education = app(AlumniTimeline::class)->educationEvents($row);
+            $timeline = collect($education)
+                ->map(fn ($event) => [...$event, 'granularity' => $event['date'] ? 'date' : 'year'])
+                ->concat($progress->map(fn ($p) => [
+                    'type' => 'progress_semester',
+                    'date' => $p['tanggal_update'],
+                    'label' => $p['periode'] ?: 'Semester '.$p['semester'],
+                    'data' => $p,
+                ]))->values();
+            $masukPt = \App\Services\School\LocalExampleRecords::isAlumniExample($row->siswa)
+                ? [...$preview->admission($row), 'strata_pendidikan' => $row->strata_pendidikan,
+                    'nilai_rapor_pendaftaran' => $row->nilai_rapor_pendaftaran, 'skor_utbk' => $row->skor_utbk]
+                : $preview->admission($row);
+
+            return response()->json(['preview' => true, 'data' => [
+                'masuk_pt' => $masukPt,
+                'scholarship_summary' => app(\App\Services\School\AlumniScholarshipEvidence::class)->summarize($row, false, true),
+                'progress' => $progress,
+                'education_events' => $education,
+                'timeline' => $timeline,
+            ]]);
+        }
+
+        $record = StudyTracer::where('izinkan_tampil_di_buku', true)
+            ->where('status_penerimaan', 'diterima')
             ->whereHas('siswa', fn ($query) => \App\Services\School\LocalExampleRecords::exclude($query))
             ->with(['siswa', 'perguruanTinggi', 'prestasi'])->findOrFail($id);
 
         $progress = $record->alumniProgress()
             ->where('siswa_id', $record->siswa_id)
             ->where('is_current', true)
+            ->where('is_published', true)
             ->whereNotNull('semester')
             ->with('alumniProgressBeasiswa.beasiswa')
             ->orderBy('semester')->orderBy('tanggal_update')->orderBy('id')
@@ -154,7 +191,7 @@ class StudyTracerController extends Controller
 
         return response()->json(['data' => [
             'masuk_pt' => $service->admission($record),
-            'scholarship_summary' => app(\App\Services\School\AlumniScholarshipEvidence::class)->summarize($record, true),
+            'scholarship_summary' => app(\App\Services\School\AlumniScholarshipEvidence::class)->summarize($record, true, false),
             'progress' => $progress,
             'education_events' => $education,
             'timeline' => $timeline,
