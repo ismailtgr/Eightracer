@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\StudyTracer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class AlumniController extends Controller
 {
@@ -119,38 +120,43 @@ class AlumniController extends Controller
 
     private function buildFilterOptions(): array
     {
-        $univs = DB::table('study_tracer')
-            ->join('perguruan_tinggi', 'study_tracer.perguruan_tinggi_id', '=', 'perguruan_tinggi.id')
-            ->select('perguruan_tinggi.nama_pt')
-            ->distinct()
-            ->orderBy('perguruan_tinggi.nama_pt')
-            ->pluck('nama_pt')
-            ->values();
+        // Opsi filter jarang berubah; cache 10 menit supaya tidak dihitung
+        // ulang di setiap panggilan GET /alumni.
+        return Cache::remember('alumni_filter_options', 600, function () {
+            $univs = DB::table('study_tracer')
+                ->join('perguruan_tinggi', 'study_tracer.perguruan_tinggi_id', '=', 'perguruan_tinggi.id')
+                ->select('perguruan_tinggi.nama_pt')
+                ->distinct()
+                ->orderBy('perguruan_tinggi.nama_pt')
+                ->pluck('nama_pt')
+                ->values();
 
-        $prodiMap = [];
-        $rows = DB::table('study_tracer')
-            ->join('perguruan_tinggi', 'study_tracer.perguruan_tinggi_id', '=', 'perguruan_tinggi.id')
-            ->select('perguruan_tinggi.nama_pt', 'study_tracer.program_studi')
-            ->distinct()
-            ->orderBy('perguruan_tinggi.nama_pt')
-            ->orderBy('study_tracer.program_studi')
-            ->get();
+            $prodiMap = [];
 
-        foreach ($rows as $row) {
-            $prodiMap[$row->nama_pt][] = $row->program_studi;
-        }
+            $rows = DB::table('study_tracer')
+                ->join('perguruan_tinggi', 'study_tracer.perguruan_tinggi_id', '=', 'perguruan_tinggi.id')
+                ->select('perguruan_tinggi.nama_pt', 'study_tracer.program_studi')
+                ->distinct()
+                ->orderBy('perguruan_tinggi.nama_pt')
+                ->orderBy('study_tracer.program_studi')
+                ->get();
 
-        $jalur = DB::table('study_tracer')
-            ->select('jalur_masuk')
-            ->distinct()
-            ->orderBy('jalur_masuk')
-            ->pluck('jalur_masuk')
-            ->values();
+            foreach ($rows as $row) {
+                $prodiMap[$row->nama_pt][] = $row->program_studi;
+            }
 
-        return [
-            'univ'  => $univs,
-            'prodi' => $prodiMap,
-            'jalur' => $jalur,
-        ];
+            $jalur = DB::table('study_tracer')
+                ->select('jalur_masuk')
+                ->distinct()
+                ->orderBy('jalur_masuk')
+                ->pluck('jalur_masuk')
+                ->values();
+
+            return [
+                'univ'  => $univs,
+                'prodi' => $prodiMap,
+                'jalur' => $jalur,
+            ];
+        });
     }
 }
