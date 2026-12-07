@@ -267,6 +267,7 @@ class AlumniFormController extends Controller
                 'strata_pendidikan' => $validated['strata_pendidikan'],
                 'program_studi' => $programStudi,
                 'jalur_masuk' => 'SNBP',
+                'skor_utbk' => null,
                 'pilihan_ke' => $validated['pilihan_ke'],
                 'status_penerimaan' => 'diterima',
                 'kontak_wa_terbaru' => $validated['kontak_wa_terbaru'],
