@@ -18,8 +18,8 @@ class AlumniService
         $d = $r->validate(['study_tracer_id' => ['required', 'integer', Rule::exists('study_tracer', 'id')->where('siswa_id', $s->id)],
             'periode' => 'required|string|max:50', 'semester' => 'required|integer|between:1,40', 'tahun_lulus' => 'nullable|digits:4', 'status_pendidikan' => 'required|in:aktif,cuti,lulus,nonaktif',
             'ipk_terkini' => 'nullable|numeric|between:0,4', 'penerima_kipk' => 'nullable|boolean', 'nominal_ukt' => 'nullable|numeric|between:0,9999999999999', 'nominal_ipi' => 'nullable|numeric|between:0,9999999999999',
-            'tanggal_update' => 'required|date_format:Y-m-d|before_or_equal:'.now('Asia/Jakarta')->toDateString(), 'beasiswa' => 'sometimes|array|max:20', 'beasiswa.*' => 'required|array:beasiswa_id,status_beasiswa,nominal_beasiswa',
-            'beasiswa.*.beasiswa_id' => 'required|integer|distinct|exists:basis_data_beasiswa,id', 'beasiswa.*.status_beasiswa' => 'required|in:proses,diterima,ditolak', 'beasiswa.*.nominal_beasiswa' => 'nullable|numeric|between:0,9999999999999',
+            'tanggal_update' => 'required|date_format:Y-m-d|before_or_equal:'.now('Asia/Jakarta')->toDateString(), 'beasiswa' => 'sometimes|array|max:20', 'beasiswa.*' => 'required|array:beasiswa_id,status_beasiswa,nominal_beasiswa,keterangan_durasi',
+            'beasiswa.*.beasiswa_id' => 'required|integer|distinct|exists:basis_data_beasiswa,id', 'beasiswa.*.status_beasiswa' => 'required|in:proses,diterima,ditolak', 'beasiswa.*.nominal_beasiswa' => 'nullable|numeric|between:0,9999999999999', 'beasiswa.*.keterangan_durasi' => 'nullable|string|max:500',
             'kategori_ekonomi' => 'nullable|in:di_bawah_1_juta,1_sampai_3_juta,3_sampai_5_juta,di_atas_5_juta,tidak_diketahui', 'referensi_ekonomi' => 'required_with:kategori_ekonomi|nullable|string|max:500',
             'is_published' => 'prohibited', 'publish_financials' => 'prohibited', 'siswa_id' => 'prohibited']);
         $tracer = StudyTracer::where('siswa_id', $s->id)->findOrFail($d['study_tracer_id']);
@@ -50,7 +50,15 @@ class AlumniService
             $row = AlumniProgress::create([...$d, 'siswa_id' => $s->id, 'revision' => $revision, 'supersedes_id' => $previous?->id, 'is_current' => true]);
             foreach ($scholarships as $item) {
                 $catalog = BasisDataBeasiswa::findOrFail($item['beasiswa_id']);
-                AlumniProgressBeasiswa::create([...$item, 'alumni_progress_id' => $row->id, 'periode' => $d['periode'], 'beasiswa_snapshot' => $catalog->only(['nama_beasiswa', 'penyelenggara', 'jenjang'])]);
+                $snapshot = $catalog->only(['nama_beasiswa', 'penyelenggara', 'jenjang']);
+                if (array_key_exists('keterangan_durasi', $item)) {
+                    if ($item['keterangan_durasi'] !== null) $snapshot['keterangan_durasi'] = $item['keterangan_durasi'];
+                } elseif ($previous) {
+                    $oldAward = $previous->alumniProgressBeasiswa()->where('beasiswa_id', $item['beasiswa_id'])->first();
+                    if (isset($oldAward?->beasiswa_snapshot['keterangan_durasi'])) $snapshot['keterangan_durasi'] = $oldAward->beasiswa_snapshot['keterangan_durasi'];
+                }
+                unset($item['keterangan_durasi']);
+                AlumniProgressBeasiswa::create([...$item, 'alumni_progress_id' => $row->id, 'periode' => $d['periode'], 'beasiswa_snapshot' => $snapshot]);
             }
 
             return $row->fresh(['alumniProgressBeasiswa.beasiswa']);
@@ -82,11 +90,11 @@ class AlumniService
     {
         $d = ['id' => $p->id, 'periode' => $p->periode, 'semester' => $p->semester, 'status_pendidikan' => $p->status_pendidikan, 'tanggal_update' => $p->tanggal_update,
             'penerima_kipk' => $p->penerima_kipk, 'ipk_terkini' => $p->ipk_terkini, 'revision' => $p->revision,
-            'beasiswa' => $p->alumniProgressBeasiswa->map(fn ($b) => ['beasiswa_id' => $b->beasiswa_id, 'nama_beasiswa' => $b->beasiswa_snapshot['nama_beasiswa'] ?? $b->beasiswa?->nama_beasiswa, 'status' => $b->status_beasiswa])];
+            'beasiswa' => $p->alumniProgressBeasiswa->map(fn ($b) => ['beasiswa_id' => $b->beasiswa_id, 'nama_beasiswa' => $b->beasiswa_snapshot['nama_beasiswa'] ?? $b->beasiswa?->nama_beasiswa, 'status' => $b->status_beasiswa, 'keterangan_durasi' => $b->beasiswa_snapshot['keterangan_durasi'] ?? null])];
         if ($admin || $p->publish_financials) {
             $d['nominal_ukt'] = $p->nominal_ukt;
             $d['nominal_ipi'] = $p->nominal_ipi;
-            $d['beasiswa'] = $p->alumniProgressBeasiswa->map(fn ($b) => ['beasiswa_id' => $b->beasiswa_id, 'nama_beasiswa' => $b->beasiswa_snapshot['nama_beasiswa'] ?? $b->beasiswa?->nama_beasiswa, 'status' => $b->status_beasiswa, 'nominal_beasiswa' => $b->nominal_beasiswa]);
+            $d['beasiswa'] = $p->alumniProgressBeasiswa->map(fn ($b) => ['beasiswa_id' => $b->beasiswa_id, 'nama_beasiswa' => $b->beasiswa_snapshot['nama_beasiswa'] ?? $b->beasiswa?->nama_beasiswa, 'status' => $b->status_beasiswa, 'nominal_beasiswa' => $b->nominal_beasiswa, 'keterangan_durasi' => $b->beasiswa_snapshot['keterangan_durasi'] ?? null]);
         }
 
         return $d;

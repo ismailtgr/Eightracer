@@ -22,7 +22,7 @@ class BulkImportModules
         'grades' => ['siswa_id', 'nisn', 'semester', 'mata_pelajaran_id', 'nilai_akhir'],
         'assessments' => ['siswa_id', 'nisn', 'tanggal_asesmen', 'tipe_kepribadian', 'gaya_belajar', 'iq', 'realistic_score', 'investigative_score', 'artistic_score', 'social_score', 'enterprising_score', 'conventional_score', 'mi_linguistik', 'mi_logika_matematika', 'mi_visual_spasial', 'mi_kinestetik', 'mi_musikal', 'mi_interpersonal', 'mi_intrapersonal', 'mi_naturalis', 'koreksi_dari_id'],
         'alumni' => ['siswa_id', 'nisn', 'perguruan_tinggi_id', 'program_studi', 'strata_pendidikan', 'jalur_masuk', 'sub_jalur_mandiri', 'pilihan_ke', 'status_penerimaan', 'nilai_rapor_pendaftaran', 'skor_utbk', 'tahun_masuk_pt', 'tanggal_masuk_pt', 'is_pelamar_kipk'],
-        'financial' => ['siswa_id', 'nisn', 'study_tracer_id', 'periode', 'semester', 'tahun_lulus', 'status_pendidikan', 'ipk_terkini', 'penerima_kipk', 'nominal_ukt', 'nominal_ipi', 'tanggal_update', 'beasiswa_id', 'status_beasiswa', 'nominal_beasiswa'],
+        'financial' => ['siswa_id', 'nisn', 'study_tracer_id', 'periode', 'semester', 'tahun_lulus', 'status_pendidikan', 'ipk_terkini', 'penerima_kipk', 'nominal_ukt', 'nominal_ipi', 'tanggal_update', 'beasiswa_id', 'status_beasiswa', 'nominal_beasiswa', 'keterangan_durasi_beasiswa'],
         'aid' => ['siswa_id', 'nisn', 'jenis_bantuan_id', 'nomor_penerima', 'tanggal_mulai', 'tanggal_selesai', 'aktif'],
         'economy' => ['siswa_id', 'nisn', 'ayah_nama', 'ayah_kondisi', 'ayah_penghasilan', 'ayah_pekerjaan', 'ibu_nama', 'ibu_kondisi', 'ibu_penghasilan', 'ibu_pekerjaan'],
     ];
@@ -173,7 +173,7 @@ class BulkImportModules
             case 'financial':
                 Validator::make($d, ['study_tracer_id' => 'required|integer|exists:study_tracer,id', 'periode' => 'required|string|max:50', 'semester' => 'required|integer|between:1,40', 'tahun_lulus' => 'nullable|digits:4', 'status_pendidikan' => 'required|in:aktif,cuti,lulus,nonaktif',
                     'ipk_terkini' => 'nullable|numeric|between:0,4', 'nominal_ukt' => 'nullable|numeric|between:0,9999999999999', 'nominal_ipi' => 'nullable|numeric|between:0,9999999999999', 'tanggal_update' => 'required|date_format:Y-m-d|before_or_equal:'.now('Asia/Jakarta')->toDateString(),
-                    'beasiswa_id' => 'nullable|integer|exists:basis_data_beasiswa,id', 'status_beasiswa' => 'required_with:beasiswa_id|in:proses,diterima,ditolak', 'nominal_beasiswa' => 'nullable|numeric|between:0,9999999999999'])->validate();
+                    'beasiswa_id' => 'required_with:keterangan_durasi_beasiswa|nullable|integer|exists:basis_data_beasiswa,id', 'status_beasiswa' => 'required_with:beasiswa_id|in:proses,diterima,ditolak', 'nominal_beasiswa' => 'nullable|numeric|between:0,9999999999999', 'keterangan_durasi_beasiswa' => 'nullable|string|max:500'])->validate();
                 $admission = StudyTracer::where('siswa_id', $student->id)->find($d['study_tracer_id']);
                 if (! $admission) {
                     $this->fail('study_tracer_id', 'Penerimaan PT bukan milik alumni terpilih.');
@@ -186,14 +186,16 @@ class BulkImportModules
                 }
                 if (isset($d['beasiswa_id'])) {
                     $payload['beasiswa'] = [array_intersect_key($d, array_flip(['beasiswa_id', 'status_beasiswa', 'nominal_beasiswa']))];
+                    if (isset($d['keterangan_durasi_beasiswa'])) $payload['beasiswa'][0]['keterangan_durasi'] = $d['keterangan_durasi_beasiswa'];
                 }
-                unset($payload['beasiswa_id'], $payload['status_beasiswa'], $payload['nominal_beasiswa']);
+                unset($payload['beasiswa_id'], $payload['status_beasiswa'], $payload['nominal_beasiswa'], $payload['keterangan_durasi_beasiswa']);
                 $existing = AlumniProgress::where('study_tracer_id', $d['study_tracer_id'])->where('periode', $d['periode'])->where('is_current', true)->first();
                 if ($existing) {
                     $payload = [...$existing->only(['tahun_lulus', 'status_pendidikan', 'ipk_terkini', 'penerima_kipk', 'nominal_ukt', 'nominal_ipi', 'kategori_ekonomi', 'referensi_ekonomi']), ...$payload];
-                    $oldAwards = $existing->alumniProgressBeasiswa()->orderBy('id')->get()->map(fn ($b) => $b->only(['beasiswa_id', 'status_beasiswa', 'nominal_beasiswa']))->keyBy('beasiswa_id');
+                    $oldAwards = $existing->alumniProgressBeasiswa()->orderBy('id')->get()->map(fn ($b) => $b->only(['beasiswa_id', 'status_beasiswa', 'nominal_beasiswa'])
+                        + (isset($b->beasiswa_snapshot['keterangan_durasi']) ? ['keterangan_durasi' => $b->beasiswa_snapshot['keterangan_durasi']] : []))->keyBy('beasiswa_id');
                     foreach ($payload['beasiswa'] ?? [] as $award) {
-                        $oldAwards[$award['beasiswa_id']] = $award;
+                        $oldAwards[$award['beasiswa_id']] = [...($oldAwards[$award['beasiswa_id']] ?? []), ...$award];
                     }
                     $payload['beasiswa'] = $oldAwards->values()->all();
                 }
