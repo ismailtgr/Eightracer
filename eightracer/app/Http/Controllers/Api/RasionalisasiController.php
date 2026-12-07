@@ -155,7 +155,7 @@ class RasionalisasiController extends Controller
                 'siswa_id' => $siswa->id,
                 'nama' => $siswa->nama_lengkap,
                 'nisn' => $siswa->nisn,
-                'kelas' => null, // kolom kelas tidak ada di tabel siswa
+                'kelas' => $siswa->kelasAktif()?->nama_kelas,
                 'rata_rapor_semester_1_5' => $rataPerSemester->isNotEmpty()
                     ? round((float) $rataPerSemester->avg(), 2)
                     : null,
