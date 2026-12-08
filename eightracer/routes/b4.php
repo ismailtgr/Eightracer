@@ -1,14 +1,18 @@
 <?php
 
+use App\Http\Controllers\Api\AdminScholarshipCatalogController;
 use App\Http\Controllers\Api\AlumniAdmissionEditorController;
 use App\Http\Controllers\Api\AlumniDirectoryController;
 use App\Http\Controllers\Api\AlumniProgressController;
 use App\Http\Controllers\Api\AlumniProgressEditorController;
 use App\Http\Controllers\Api\AnalyticsController;
+use App\Http\Controllers\Api\BasisDataBeasiswaController;
+use App\Http\Controllers\Api\BulkImportController;
 use App\Http\Controllers\Api\FinancialDashboardController;
 use App\Http\Controllers\Api\ScholarshipPatternController;
 use App\Http\Controllers\Api\ScholarshipSourceController;
 use App\Http\Controllers\Api\SchoolScholarshipAnalyticsController;
+use App\Http\Controllers\Api\StudentScholarshipCatalogController;
 use App\Http\Controllers\Api\StudyTracerController;
 use App\Http\Middleware\RequireStudent;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +21,8 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::get('/jejak-alumni', [StudyTracerController::class, 'studentIndex']);
         Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'studentShow'])->whereNumber('id');
         Route::get('/pola-alumni', [ScholarshipPatternController::class, 'published']);
+        Route::get('/beasiswa-siswa', [StudentScholarshipCatalogController::class, 'index']);
+        Route::get('/beasiswa-siswa/{beasiswa}', [StudentScholarshipCatalogController::class, 'show'])->whereNumber('beasiswa');
         Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
         Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
     });
@@ -44,5 +50,17 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::get('/analitik-beasiswa/sekolah/pdf', [SchoolScholarshipAnalyticsController::class, 'pdf'])->middleware('throttle:book-pdf');
         Route::get('/dashboard/ukt-ipk', [FinancialDashboardController::class, 'index']);
         Route::get('/buku-alumni/pdf', [FinancialDashboardController::class, 'book'])->middleware('throttle:book-pdf');
+        Route::get('/beasiswa', [BasisDataBeasiswaController::class, 'index']);
+        Route::get('/beasiswa/{beasiswa}', [BasisDataBeasiswaController::class, 'show'])->whereNumber('beasiswa');
+        Route::post('/beasiswa', [BasisDataBeasiswaController::class, 'store']);
+        Route::post('/beasiswa/bulk', [BasisDataBeasiswaController::class, 'bulk']);
+        Route::put('/beasiswa/{beasiswa}', [BasisDataBeasiswaController::class, 'update'])->whereNumber('beasiswa');
+        Route::post('/beasiswa/{beasiswa}/activate', [BasisDataBeasiswaController::class, 'activate'])->whereNumber('beasiswa');
+        Route::delete('/beasiswa/{beasiswa}', [BasisDataBeasiswaController::class, 'archive'])->whereNumber('beasiswa');
+        Route::get('/rekomendasi-program', [AdminScholarshipCatalogController::class, 'index']);
+        Route::get('/imports/templates/{module}', [BulkImportController::class, 'template']);
+        Route::post('/imports', [BulkImportController::class, 'preview'])->middleware('throttle:bulk-preview');
+        Route::get('/imports/{batch}', [BulkImportController::class, 'show'])->whereUuid('batch');
+        Route::post('/imports/{batch}/commit', [BulkImportController::class, 'commit'])->whereUuid('batch')->middleware('throttle:bulk-commit');
     });
 });

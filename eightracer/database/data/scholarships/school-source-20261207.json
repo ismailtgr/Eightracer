@@ -1,0 +1,1789 @@
+{
+  "source_url": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+  "source_sheet": "DATA INDUK BEASISWA ",
+  "captured_at": "2026-12-07",
+  "note": "Salinan internal baca-saja. Nilai tanggal numerik adalah serial Google Sheets; pertahankan metadata tipe asli pada cell_data. Tidak ada perubahan pada spreadsheet sumber.",
+  "rows": [
+    [
+      "nama_beasiswa",
+      "jenjang",
+      "durasi",
+      "satuan_durasi",
+      "periode_apply",
+      "penyelenggara",
+      "deskripsi",
+      "tanggal_buka",
+      "tanggal_tutup",
+      "link_pendaftaran",
+      "nama_kriteria",
+      "tipe_kriteria",
+      "operator",
+      "nilai_kriteria",
+      "bobot",
+      null,
+      null,
+      null
+    ],
+    [
+      "CONTOH UJI - ganti sebelum disimpan",
+      "SMA",
+      1,
+      "tahun",
+      "Juli - Agustus",
+      "Penyelenggara Uji",
+      "Program uji katalog",
+      null,
+      null,
+      null,
+      "Nilai TKA minimum",
+      "nilai_tka",
+      ">=",
+      85,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BEASISWA GARUDA",
+      "S1",
+      8,
+      "Semester",
+      "November - Januari",
+      "Kemdiktisaintek",
+      "Program beasiswa putra/i terbaik di Indonesia untuk menempuh pendidikan S1 di perguruan tinggi terbaik dunia.",
+      46338,
+      "4 Januari 2027",
+      "https://beasiswagaruda.kemdiktisaintek.go.id/ ",
+      "Nilai rata-rata rapot",
+      "Nilai_rapot",
+      ">=",
+      85,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Skor IQ minimum",
+      "Skor_IQ",
+      ">=",
+      120,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Scholastic Assesment Test (SAT)",
+      "Skor_SAT",
+      ">=",
+      1200,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Skor IELTS minimum",
+      "Skor_IELTS",
+      ">=",
+      "6,5",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "TOEFL-IBT minimum",
+      "Skor_TOEFL-IBT",
+      ">=",
+      86,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "TOEFL-ITP minimum",
+      "Skor_TOEFL-ITP",
+      ">=",
+      550,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Sertifikat Bahasa sesuai Keberadaan Perguruan Tinggi Tujuan",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BEASISWA BHAKTI BCA",
+      "S1",
+      2,
+      "Semester",
+      "Agustus - November",
+      "Bank BCA",
+      "Bantuan finansial untuk mendukung pendidikan, mengikuti program pengembangan, serta menjadi begian dari komunitas penerima Beasiswa Bhakti BCA kepada mahasiswa S1",
+      "3 Agustus 2026",
+      "12 Oktober 2026",
+      "https://bca.co.id/",
+      "IPK minimal",
+      "Nilai_IPK",
+      ">=",
+      "3,25",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BEASISWA U-GO",
+      "S1",
+      8,
+      "Semester",
+      "Mei - Juni",
+      "INOTEK & U-Go",
+      "Beasiswa untuk perempuan muda Indonesia yang diselenggarakan oleh Yayasan Inovasi Teknologi Indonesia (INOTEK) dan U-Go (Go University). Uang saku bulanan sekitar 800.000 yang dicairkan setiap 3 bulan . Fasilitas lain adalah bebas UKT. ",
+      "5 Mei 2026",
+      "6 Juni 2026",
+      "https://u-goscholar.id/",
+      "Tidak ada nilai minimum rapot",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BEASISWA PARAGON (ParagonCorp Scholarship Program) ",
+      "S1",
+      8,
+      "Semester",
+      "Agustus - September",
+      "ParagonCorp",
+      "Program bantuan pendidikan dan pengembangan diri dari PT Paragon Technology and Innovation yang ditujukan kepada mahasiswa S1/D4 di Indonesia. Fokus utama mengembangkan kepemimpinan, jiwa kewirausahaan, dan kontribusi nyata masyarakat. Bentuk dukungan UKT per semester, pendanaan proyek sosial, pengembangan diri dan peluang magang karir di ParagonCorps",
+      "10 Agustus 2026",
+      46276,
+      "https://paragon-innovation.com",
+      "Nilai rata-rata rapot minimum",
+      "Nilai_rapot",
+      ">=",
+      88,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Skor UTBK minimum",
+      "Skor_UTBK",
+      ">=",
+      640,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "IPK minimal",
+      "Nilai_IPK",
+      ">=",
+      "3,30",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BEASISWA UNGGULAN",
+      "S1",
+      8,
+      "Semester",
+      "Juli - Agustus",
+      "Kemendikdasmen",
+      "Program bantuan biaya pendidikan dari pemerintah Indonesia melalui Puslapdik Kemendikdasmen bagi mahasiswa berprestasi untuk jenjang S1/D4, S2 dan S3. Perguruan tinggi dengan minimal akreditasi B/Baik Sekali. Komponen fasilitas berupa UKT, biaya hidup bulanan, dan biaya buku.",
+      "20 Agustus 2026",
+      "24 Agustus 2026",
+      "https://beasiswaunggulan.kemendikdasmen.go.id/",
+      "Tidak ada minimal nilai rapot",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "Nilai IPK minimum",
+      "Nilai_IPK",
+      ">=",
+      "2,75",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "HAINAN PROVINCIAL GOVERMENT SCOLARSHIP (BEASISWA PEMERINTAH PROVINSI HAINAN)",
+      "S1",
+      8,
+      "Semester",
+      "Maret - April",
+      "PEMERINTAH PROVINSI HAINAN",
+      "Program bantuan pendidikan dari Pemerintah Provinsi Hainan, China untuk mahasiswa internasional menempuh pendidikan S1, S2, dan S3 (khusus untuk perguruan tinggi yang ditunjuk pemerintah provinsi Hainan). Beasiswa mengcover berbagai fasilitas untuk waktu selama menempuh pendidikan, namun penerima beasiswa wajib mengikuti evaluasi akademik tahunan agar pendanaan beasiswanya tetap berlanjut (terdapat beberapa persyaratan akademik setiap tahunnya untuk wajib dipenuhi agar beasiswa tidak ditangguhkan)",
+      "1 Maret 2026",
+      46113,
+      null,
+      "Nilai rata-rata rapot minimum",
+      "Nilai_rapot",
+      ">=",
+      85,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "IPK minimal",
+      "Nilai_IPK",
+      ">=",
+      3,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "Mentor Scholarship BINUS University",
+      "S1",
+      3,
+      "Semester",
+      "Mei - Juni & November - Desember",
+      "BINUS University",
+      "Beasiswa untuk Binusian di semester 3 - 5. Penerima akan menjadi mentor dan tutor di program studi. Potongan biaya 16 SKS, SAT Points, Opportunity Volunteering/ Kepanitiaan/ Internship di Student Development Center & Student Advisory and Support Center.",
+      "18 Mei 2026",
+      "3 Juni 2026",
+      "https://mentoring.apps.binus.ac.id/",
+      "IPK minimal",
+      "Nilai_IPK",
+      ">=",
+      "3,5",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "SAT Minimum",
+      "Skor_SAT",
+      ">=",
+      120,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "Bantuan Pendidikan Beasiswa Prestasi Akademik",
+      "S1",
+      2,
+      "Semester",
+      "September",
+      "Poltekkes Kemenkes Malang",
+      "Program bantuan pendidikan yang diberikan kepada mahasiswa aktif D3 dan D4 yang memiliki prestasi akademik unggul. Seleksi didasarkan pada capaian Indeks Prestasi Semester (IPS) minimal 3,5 pada dua semester terakhir serta peringkat terbaik (maksimak 3 mahasiswa per kelas) dengan mempertimbangkan soft skill dan rekomendasi Program Studi/Jurusan. Besaran bantuan yang diberikan adalah Rp. 2.000.000 (Peringkat 1), Rp. 1.500.000 (Peringkat 2) dan Rp. 1.000.000 (Peringkat 3)",
+      46280,
+      46283,
+      "Pengumuman Secara Offline",
+      "IPS minimal",
+      "Nilai_IPS",
+      ">=",
+      "3,5",
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "BSI Scholarship Unggulan",
+      "S1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  ],
+  "cell_data": [
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "nama_beasiswa"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "jenjang"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "durasi"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "satuan_durasi"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "periode_apply"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "penyelenggara"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "deskripsi"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "tanggal_buka"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "tanggal_tutup"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "link_pendaftaran"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "nama_kriteria"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "tipe_kriteria"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "operator"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "nilai_kriteria"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "bobot"
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "CONTOH UJI - ganti sebelum disimpan"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "SMA"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 1
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "tahun"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Juli - Agustus"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Penyelenggara Uji"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program uji katalog"
+          }
+        },
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai TKA minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "nilai_tka"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 85
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BEASISWA GARUDA"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 8
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "November - Januari"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Kemdiktisaintek"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program beasiswa putra/i terbaik di Indonesia untuk menempuh pendidikan S1 di perguruan tinggi terbaik dunia."
+          },
+          "userEnteredFormat": {
+            "hyperlinkDisplayType": "LINKED"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 46338
+          },
+          "userEnteredFormat": {
+            "numberFormat": {
+              "type": "DATE",
+              "pattern": "d mmmm yyyy"
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "4 Januari 2027"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://beasiswagaruda.kemdiktisaintek.go.id/ "
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://beasiswagaruda.kemdiktisaintek.go.id/"
+              }
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai rata-rata rapot"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_rapot"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 85
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor IQ minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_IQ"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 120
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Scholastic Assesment Test (SAT)"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_SAT"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 1200
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor IELTS minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_IELTS"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "6,5"
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "TOEFL-IBT minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_TOEFL-IBT"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 86
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "TOEFL-ITP minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_TOEFL-ITP"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 550
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Sertifikat Bahasa sesuai Keberadaan Perguruan Tinggi Tujuan"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BEASISWA BHAKTI BCA"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 2
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Agustus - November"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Bank BCA"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Bantuan finansial untuk mendukung pendidikan, mengikuti program pengembangan, serta menjadi begian dari komunitas penerima Beasiswa Bhakti BCA kepada mahasiswa S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3 Agustus 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "12 Oktober 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://bca.co.id/"
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://bca.co.id/?"
+              }
+            },
+            "hyperlinkDisplayType": "LINKED"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "IPK minimal"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3,25"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BEASISWA U-GO"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 8
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Mei - Juni"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "INOTEK & U-Go"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Beasiswa untuk perempuan muda Indonesia yang diselenggarakan oleh Yayasan Inovasi Teknologi Indonesia (INOTEK) dan U-Go (Go University). Uang saku bulanan sekitar 800.000 yang dicairkan setiap 3 bulan . Fasilitas lain adalah bebas UKT. "
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "5 Mei 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "6 Juni 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://u-goscholar.id/"
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://u-goscholar.id/"
+              }
+            },
+            "hyperlinkDisplayType": "LINKED"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Tidak ada nilai minimum rapot"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BEASISWA PARAGON (ParagonCorp Scholarship Program) "
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 8
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Agustus - September"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "ParagonCorp"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program bantuan pendidikan dan pengembangan diri dari PT Paragon Technology and Innovation yang ditujukan kepada mahasiswa S1/D4 di Indonesia. Fokus utama mengembangkan kepemimpinan, jiwa kewirausahaan, dan kontribusi nyata masyarakat. Bentuk dukungan UKT per semester, pendanaan proyek sosial, pengembangan diri dan peluang magang karir di ParagonCorps"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "10 Agustus 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 46276
+          },
+          "userEnteredFormat": {
+            "numberFormat": {
+              "type": "DATE",
+              "pattern": "d mmmm yyyy"
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://paragon-innovation.com"
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://paragon-innovation.com/"
+              }
+            },
+            "hyperlinkDisplayType": "LINKED"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai rata-rata rapot minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_rapot"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 88
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor UTBK minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_UTBK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 640
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "IPK minimal"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3,30"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BEASISWA UNGGULAN"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 8
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Juli - Agustus"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Kemendikdasmen"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program bantuan biaya pendidikan dari pemerintah Indonesia melalui Puslapdik Kemendikdasmen bagi mahasiswa berprestasi untuk jenjang S1/D4, S2 dan S3. Perguruan tinggi dengan minimal akreditasi B/Baik Sekali. Komponen fasilitas berupa UKT, biaya hidup bulanan, dan biaya buku."
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "20 Agustus 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "24 Agustus 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://beasiswaunggulan.kemendikdasmen.go.id/"
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://beasiswaunggulan.kemendikdasmen.go.id/"
+              }
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Tidak ada minimal nilai rapot"
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai IPK minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "2,75"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "HAINAN PROVINCIAL GOVERMENT SCOLARSHIP (BEASISWA PEMERINTAH PROVINSI HAINAN)"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 8
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Maret - April"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "PEMERINTAH PROVINSI HAINAN"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program bantuan pendidikan dari Pemerintah Provinsi Hainan, China untuk mahasiswa internasional menempuh pendidikan S1, S2, dan S3 (khusus untuk perguruan tinggi yang ditunjuk pemerintah provinsi Hainan). Beasiswa mengcover berbagai fasilitas untuk waktu selama menempuh pendidikan, namun penerima beasiswa wajib mengikuti evaluasi akademik tahunan agar pendanaan beasiswanya tetap berlanjut (terdapat beberapa persyaratan akademik setiap tahunnya untuk wajib dipenuhi agar beasiswa tidak ditangguhkan)"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "1 Maret 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 46113
+          },
+          "userEnteredFormat": {
+            "numberFormat": {
+              "type": "DATE",
+              "pattern": "mmmm yyyy"
+            }
+          }
+        },
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai rata-rata rapot minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_rapot"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 85
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "IPK minimal"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 3
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "Mentor Scholarship BINUS University"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 3
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Mei - Juni & November - Desember"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "BINUS University"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Beasiswa untuk Binusian di semester 3 - 5. Penerima akan menjadi mentor dan tutor di program studi. Potongan biaya 16 SKS, SAT Points, Opportunity Volunteering/ Kepanitiaan/ Internship di Student Development Center & Student Advisory and Support Center."
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "18 Mei 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3 Juni 2026"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "https://mentoring.apps.binus.ac.id/"
+          },
+          "userEnteredFormat": {
+            "textFormat": {
+              "link": {
+                "uri": "https://mentoring.apps.binus.ac.id/"
+              }
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "IPK minimal"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPK"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3,5"
+          }
+        }
+      ]
+    },
+    {
+      "values": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "userEnteredValue": {
+            "stringValue": "SAT Minimum"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Skor_SAT"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 120
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "Bantuan Pendidikan Beasiswa Prestasi Akademik"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 2
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Semester"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "September"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Poltekkes Kemenkes Malang"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Program bantuan pendidikan yang diberikan kepada mahasiswa aktif D3 dan D4 yang memiliki prestasi akademik unggul. Seleksi didasarkan pada capaian Indeks Prestasi Semester (IPS) minimal 3,5 pada dua semester terakhir serta peringkat terbaik (maksimak 3 mahasiswa per kelas) dengan mempertimbangkan soft skill dan rekomendasi Program Studi/Jurusan. Besaran bantuan yang diberikan adalah Rp. 2.000.000 (Peringkat 1), Rp. 1.500.000 (Peringkat 2) dan Rp. 1.000.000 (Peringkat 3)"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 46280
+          },
+          "userEnteredFormat": {
+            "numberFormat": {
+              "type": "DATE",
+              "pattern": "d mmmm yyyy"
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "numberValue": 46283
+          },
+          "userEnteredFormat": {
+            "numberFormat": {
+              "type": "DATE",
+              "pattern": "d mmmm yyyy"
+            }
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Pengumuman Secara Offline"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "IPS minimal"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "Nilai_IPS"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": ">="
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "3,5"
+          }
+        }
+      ]
+    },
+    {},
+    {
+      "values": [
+        {
+          "userEnteredValue": {
+            "stringValue": "BSI Scholarship Unggulan"
+          }
+        },
+        {
+          "userEnteredValue": {
+            "stringValue": "S1"
+          }
+        }
+      ]
+    }
+  ]
+}
