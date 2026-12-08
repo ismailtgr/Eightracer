@@ -14,7 +14,7 @@ class StudentScholarshipCatalogController extends Controller {
   return response()->json(StudentScholarshipAvailability::scope(BasisDataBeasiswa::where('is_active',true))->orderByRaw('LOWER(TRIM(nama_beasiswa)) ASC')->orderBy('id')->paginate(12)->through(fn($p)=>$catalog->program($p)));
  }
  public function show(Request $request,BasisDataBeasiswa $beasiswa,StudentScholarshipCatalog $catalog) {
-  $this->access($request);abort_if($request->query(),422);abort_unless($beasiswa->is_active&&StudentScholarshipAvailability::scope(BasisDataBeasiswa::whereKey($beasiswa->id))->exists(),404);
-  return response()->json(['data'=>$catalog->program($beasiswa->load('kriteriaKelayakanBeasiswa'),true)]);
+  $this->access($request);abort_if(array_diff(array_keys($request->query()),['recipient_page']),422);$request->validate(['recipient_page'=>'sometimes|integer|min:1|max:10000']);abort_unless($beasiswa->is_active&&StudentScholarshipAvailability::scope(BasisDataBeasiswa::whereKey($beasiswa->id))->exists(),404);
+  return response()->json(['data'=>$catalog->program($beasiswa->load('kriteriaKelayakanBeasiswa'),true,(int)$request->query('recipient_page',1))]);
  }
 }

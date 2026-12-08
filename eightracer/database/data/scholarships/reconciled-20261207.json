@@ -130,11 +130,6 @@
             "url": "https://u-goscholar.id/",
             "authority": "u-goscholar.id",
             "checked_at": "2026-12-07"
-          },
-          {
-            "url": "https://kemahasiswaan.untag-sby.ac.id/web/beritadetail/pembukaan-pendaftaran-beasiswa-ugo-2026-resmi-dibuka.html",
-            "authority": "kemahasiswaan.untag-sby.ac.id",
-            "checked_at": "2026-12-07"
           }
         ],
         "manual_requirements": [
@@ -178,16 +173,6 @@
             "url": "https://www.paragon-innovation.com/scholarship",
             "authority": "www.paragon-innovation.com",
             "checked_at": "2026-12-07"
-          },
-          {
-            "url": "https://beasiswa.unpad.ac.id/",
-            "authority": "beasiswa.unpad.ac.id",
-            "checked_at": "2026-12-07"
-          },
-          {
-            "url": "https://himasta.unisba.ac.id/2026/09/06/paragon-corp/",
-            "authority": "himasta.unisba.ac.id",
-            "checked_at": "2026-12-07"
           }
         ],
         "manual_requirements": [
@@ -227,13 +212,8 @@
         "verification_scope": "partial_published_requirements",
         "sources": [
           {
-            "url": "https://beasiswaunggulan.kemendikdasmen.go.id/",
-            "authority": "beasiswaunggulan.kemendikdasmen.go.id",
-            "checked_at": "2026-12-07"
-          },
-          {
             "url": "https://beasiswaunggulan.kemendikdasmen.go.id/faq/",
-            "authority": "beasiswaunggulan.kemendikdasmen.go.id",
+            "authority": "Puslapdik Kemendikdasmen — FAQ resmi Beasiswa Unggulan",
             "checked_at": "2026-12-07"
           }
         ],
@@ -275,8 +255,8 @@
         "verification_scope": "partial_published_requirements",
         "sources": [
           {
-            "url": "https://muhn.edu.cn/gjxy/info/1432/30314.htm",
-            "authority": "muhn.edu.cn",
+            "url": "https://muhn.edu.cn/gjxy/info/1452/30214.htm",
+            "authority": "Hainan Medical University — ketentuan beasiswa HGS",
             "checked_at": "2026-12-07"
           }
         ],
@@ -314,7 +294,7 @@
       "periode_apply": null,
       "tanggal_buka": null,
       "tanggal_tutup": null,
-      "link_pendaftaran": "https://mentoring.apps.binus.ac.id/",
+      "link_pendaftaran": null,
       "kriteria": [],
       "official_policy": {
         "version": "reconciled-20261207-v1",
@@ -323,13 +303,8 @@
         "verification_scope": "program_identity_and_sat_disambiguation",
         "sources": [
           {
-            "url": "https://support.binus.ac.id/en/410-58601",
-            "authority": "support.binus.ac.id",
-            "checked_at": "2026-12-07"
-          },
-          {
-            "url": "https://psychology.binus.ac.id/2024/04/04/sharing-experience-mahasiswa-terpilih-program-iisma-2024-di-radboud-university-netherlands/",
-            "authority": "psychology.binus.ac.id",
+            "url": "https://support.binus.ac.id/446-142914/",
+            "authority": "BINUS Support — Beasiswa Duta Binusian (Mentor/Tutor)",
             "checked_at": "2026-12-07"
           }
         ],
