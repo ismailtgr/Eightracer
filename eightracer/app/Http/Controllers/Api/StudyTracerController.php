@@ -24,8 +24,16 @@ class StudyTracerController extends Controller
                 ->whereHas('siswa', fn ($s) => LocalExampleRecords::exclude($s));
         }
         if ($r->filled('search')) {
-            $term = $r->input('search');
+            $term = trim((string) $r->input('search'));
             $q->whereHas('siswa', fn ($s) => $s->whereLike('nama_lengkap', '%'.$term.'%'));
+            if ($term !== '') {
+                // Keep substring search, but put full-name prefix matches first so
+                // a search such as "g" surfaces names beginning with G immediately.
+                $q->orderByRaw(
+                    "CASE WHEN EXISTS (SELECT 1 FROM siswa WHERE siswa.id = study_tracer.siswa_id AND LOWER(siswa.nama_lengkap) LIKE ?) THEN 0 ELSE 1 END",
+                    [mb_strtolower($term).'%']
+                );
+            }
         }
         if ($r->filled('angkatan')) {
             $q->whereHas('siswa', fn ($s) => $s->where('tahun_lulus', $r->input('angkatan')));

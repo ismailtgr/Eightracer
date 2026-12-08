@@ -20,21 +20,32 @@ class StudentScholarshipCatalogTest extends TestCase {
   $this->getJson('/api/beasiswa-siswa/'.$closed->id)->assertNotFound();
   $this->assertDatabaseCount('student_scholarship_results',0);$this->assertDatabaseCount('rekomendasi_beasiswa',0);Http::assertNothingSent();
  }
- public function test_recipients_match_program_and_published_acceptance_without_private_data():void {
+ public function test_fif_group_is_suppressed_from_student_catalog_and_direct_detail():void {
+  $fif=$this->program('Beasiswa FIF Group');$visible=$this->program('Hainan Provincial Government Scholarship (HGS)');$this->signIn($this->account());
+  $this->getJson('/api/beasiswa-siswa')->assertOk()->assertJsonPath('total',1)->assertJsonPath('data.0.id',$visible->id)->assertDontSee('FIF Group');
+  $this->getJson('/api/beasiswa-siswa/'.$fif->id)->assertNotFound();
+  $this->getJson('/api/beasiswa-siswa/'.$visible->id)->assertOk()->assertJsonPath('data.officialSources.0.label','Hainan Medical University')->assertJsonPath('data.officialSources.0.url','https://muhn.edu.cn/gjxy/info/1432/30314.htm');
+ }
+ public function test_fif_group_is_excluded_from_student_recommendation_sources():void {
+  $fif=$this->program('FIF Group Scholarship');$visible=$this->program('Program Beasiswa Lain');$student=$this->student();$this->classroom($student);
+  [, $catalog]=app(\App\Services\Beasiswa\ScholarshipRecommendationService::class)->sources($student);
+  $this->assertFalse($catalog->contains('id',$fif->id));$this->assertTrue($catalog->contains('id',$visible->id));
+ }
+ public function test_recipients_match_program_records_without_exposing_sensitive_student_data():void {
   $p=$this->program();$s=$this->student(null,['nama_lengkap'=>'Penerima Sebenarnya','tahun_lulus'=>2026]);$a=$this->admission($s);$a->update(['izinkan_tampil_di_buku'=>true]);$this->source($s,$a,'BEASISWA TELADAN');
   $other=$this->student(null,['nama_lengkap'=>'Penerima Program Lain']);$b=$this->admission($other);$b->update(['izinkan_tampil_di_buku'=>true]);$this->source($other,$b,'KIP-K');
-  $hidden=$this->student(null,['nama_lengkap'=>'PRIVATE_HIDDEN']);$h=$this->admission($hidden);$this->source($hidden,$h,'Beasiswa TELADAN');
+  $unpublished=$this->student(null,['nama_lengkap'=>'Penerima Belum Dipublikasikan']);$h=$this->admission($unpublished);$this->source($unpublished,$h,'Beasiswa TELADAN');
   $this->source($other,$a,'KIP-K');$this->signIn($this->account());
-  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonCount(1,'data.recipients.data')->assertJsonPath('data.recipients.data.0.name','Penerima Sebenarnya')->assertJsonPath('data.recipients.data.0.admissionId',$a->id)->assertDontSee('PRIVATE_HIDDEN')->assertDontSee('Penerima Program Lain')->assertDontSee('PRIVATE_PHONE')->assertDontSee($s->nisn);
+  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonCount(2,'data.recipients.data')->assertJsonFragment(['name'=>'Penerima Sebenarnya'])->assertJsonFragment(['name'=>'Penerima Belum Dipublikasikan'])->assertJsonFragment(['admissionId'=>$a->id])->assertDontSee('Penerima Program Lain')->assertDontSee('PRIVATE_PHONE')->assertDontSee($s->nisn);
  }
- public function test_staff_detail_includes_confirmed_school_recipients_while_student_view_keeps_publication_rules():void {
+ public function test_student_and_staff_details_show_confirmed_recipients_from_school_records():void {
   $p=$this->program('Beasiswa Tercatat');$s=$this->student(null,['nama_lengkap'=>'Penerima Internal','tahun_lulus'=>2026]);$a=$this->admission($s);
   $progress=AlumniProgress::create(['siswa_id'=>$s->id,'study_tracer_id'=>$a->id,'tahun_lulus'=>2026,'periode'=>'Ganjil 2026/2027','semester'=>1,'tanggal_update'=>today(),'is_current'=>true,'is_published'=>false,'penerima_kipk'=>false]);
   AlumniProgressBeasiswa::create(['alumni_progress_id'=>$progress->id,'beasiswa_id'=>$p->id,'status_beasiswa'=>'diterima']);
   $this->signIn($this->account('administrator'));
   $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonPath('data.recipients.total',1)->assertJsonPath('data.recipients.data.0.name','Penerima Internal')->assertJsonPath('data.recipients.data.0.evidence','confirmed_award')->assertDontSee($s->nisn)->assertDontSee('PRIVATE_PHONE');
   $this->signIn($this->account());
-  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonCount(0,'data.recipients.data');
+  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonPath('data.recipients.total',1)->assertJsonPath('data.recipients.data.0.name','Penerima Internal')->assertDontSee($s->nisn)->assertDontSee('PRIVATE_PHONE');
  }
  public function test_latest_published_rejection_does_not_turn_into_a_recipient_from_an_old_source():void {
   $p=$this->program('KIP-K');$s=$this->student();$a=$this->admission($s);$a->update(['izinkan_tampil_di_buku'=>true]);$this->source($s,$a,'KIP K');
