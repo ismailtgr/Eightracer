@@ -1,3 +1,30 @@
 <?php
 
+use App\Http\Controllers\Api\AlumniAdmissionEditorController;
+use App\Http\Controllers\Api\AlumniDirectoryController;
+use App\Http\Controllers\Api\AlumniProgressController;
+use App\Http\Controllers\Api\AlumniProgressEditorController;
+use App\Http\Controllers\Api\ScholarshipSourceController;
+use App\Http\Middleware\RequireStudent;
 use Illuminate\Support\Facades\Route;
+Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(function () {
+    Route::middleware(RequireStudent::class)->group(function () {
+        Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
+        Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
+    });
+
+    Route::middleware('administrator')->group(function () {
+        Route::get('/alumni/progress', [AlumniProgressController::class, 'index']);
+        Route::get('/alumni/{siswa}/progress', [AlumniProgressController::class, 'showBySiswa'])->whereNumber('siswa');
+        Route::get('/alumni/{siswa}/timeline', [AlumniProgressController::class, 'timeline'])->whereNumber('siswa');
+        Route::put('/alumni/{id}/admission', [AlumniAdmissionEditorController::class, 'update'])->whereNumber('id');
+        Route::get('/alumni/{id}/progress-template', [AlumniProgressEditorController::class, 'template'])->whereNumber('id');
+        Route::post('/alumni/{id}/college-progress', [AlumniProgressEditorController::class, 'save'])->whereNumber('id');
+        Route::put('/alumni/{id}/college-progress/{progress}', [AlumniProgressEditorController::class, 'save'])->whereNumber(['id', 'progress']);
+        Route::delete('/alumni/{id}/college-progress/{progress}', [AlumniProgressEditorController::class, 'archive'])->whereNumber(['id', 'progress']);
+        Route::post('/alumni/{id}/progress-imports', [AlumniProgressEditorController::class, 'preview'])->whereNumber('id')->middleware('throttle:bulk-preview');
+        Route::post('/alumni/{id}/progress-imports/{batch}/commit', [AlumniProgressEditorController::class, 'commit'])->whereNumber('id')->whereUuid('batch')->middleware('throttle:bulk-commit');
+        Route::get('/riwayat-beasiswa-sumber', [ScholarshipSourceController::class, 'index']);
+        Route::get('/riwayat-beasiswa-sumber/ringkasan', [ScholarshipSourceController::class, 'summary']);
+    });
+});

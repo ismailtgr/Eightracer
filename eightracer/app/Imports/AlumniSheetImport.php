@@ -5,14 +5,11 @@ namespace App\Imports;
 use App\Models\PerguruanTinggi;
 use App\Models\Siswa;
 use App\Models\StudyTracer;
-use App\Models\PrestasiMurid;
-use App\Models\StudyTracerPrestasi;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use App\Services\PerguruanTinggiClassifier;
 
 class AlumniSheetImport implements ToCollection, WithHeadingRow
 {
@@ -101,12 +98,12 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             }
 
             try {
-                $this->processRow($row, $rowNumber);
+                \Illuminate\Support\Facades\DB::transaction(fn () => $this->processRow($row, $rowNumber));
             } catch (\Throwable $e) {
                 $this->parent->errors[] = [
                     'sheet' => $this->sheetName,
                     'baris' => $rowNumber,
-                    'pesan' => $e->getMessage(),
+                    'pesan' => 'Baris tidak sesuai template atau data siswa tidak cocok.',
                 ];
             }
         }
@@ -114,27 +111,27 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
 
     private function processRow(Collection $row, int $rowNumber): void
     {
+        foreach ($row as $cell) {
+            if (is_string($cell) && (mb_strlen($cell) > 255 || ! \App\Support\PlainText::safe($cell))) {
+                throw new \InvalidArgumentException('Invalid cell');
+            }
+        }
         $namaRaw = $this->getValue($row, $this->config['nama']);
         if (! $namaRaw) {
             throw new \Exception('Nama kosong');
         }
 
         $nama = $this->normalizeName((string) $namaRaw);
-
         if (($this->config['mode'] ?? null) === 'update_skor') {
             $this->updateSkorOnly($row, $nama, $rowNumber);
             return;
         }
 
-        if (($this->config['mode'] ?? null) === 'prestasi') {
-            $this->importPrestasiRow($row, $nama, $rowNumber);
-            return;
+        $matches = Siswa::whereRaw('UPPER(TRIM(nama_lengkap)) = ?', [$nama])->limit(2)->get();
+        if ($matches->count() !== 1) {
+            throw new \InvalidArgumentException('Student identity missing or ambiguous');
         }
-
-        $siswa = Siswa::whereRaw('UPPER(TRIM(nama_lengkap)) = ?', [$nama])->first();
-        if (! $siswa) {
-            throw new \Exception("Siswa tidak ditemukan: {$namaRaw}");
-        }
+        $siswa = $matches->first();
 
         $ptRaw    = (string) $this->getValue($row, $this->config['pt']);
         $prodiRaw = (string) $this->getValue($row, $this->config['prodi']);
@@ -158,19 +155,13 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             ['jenis_pt' => null, 'kode_pt' => null, 'lokasi' => null]
         );
 
-        if (empty($perguruanTinggi->jenis_pt)) {
-            $jenisPt = PerguruanTinggiClassifier::classify($pt);
-            if ($jenisPt) {
-                $perguruanTinggi->update(['jenis_pt' => $jenisPt]);
-            }
-        }
         $pilihanKe = $this->parseInt($this->getValue($row, $this->config['pilihan_ke'] ?? null));
 
         $kontak = $this->getValue($row, $this->config['kontak_wa'] ?? null);
         $kontak = $kontak ? preg_replace('/[^0-9]/', '', (string) $kontak) : null;
 
         $kipkRaw = $this->getValue($row, $this->config['kipk'] ?? null);
-        $isKipk = $kipkRaw && (Str::upper(trim((string) $kipkRaw)) === 'YA' || str_contains(Str::upper(trim((string) $kipkRaw)), 'KIP'));
+        $isKipk = in_array(Str::upper(trim((string) $kipkRaw)), ['YA', 'KIP', 'KIP-K', 'KIP KULIAH'], true);
 
         $subJalur = $this->getValue($row, $this->config['sub_jalur'] ?? null);
         $subJalur = $subJalur ? trim((string) $subJalur) : null;
@@ -216,40 +207,9 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             'skor_utbk'               => $skorUtbk,
             'kontak_wa_terbaru'       => $kontak,
             'is_pelamar_kipk'         => $isKipk,
-            'izinkan_tampil_di_buku'  => true,
+            'izinkan_tampil_di_buku'  => false,
             'tanggal_pengisian'       => Carbon::now()->toDateString(),
         ];
-
-        // Khusus jalur SNBP
-        if (Str::upper(trim($this->config['jalur_masuk'] ?? '')) === 'SNBP') {
-
-            // Ambil peringkat eligible dari kolom PDSS
-            $peringkatPdss = $this->parseInt(
-                $this->getValue($row, $this->config['peringkat_eligible_pdss'] ?? null)
-            );
-
-            // Ambil status sertifikat dari kolom SERTIF
-            $sertifikatRaw = Str::upper(trim((string) $this->getValue(
-                $row,
-                $this->config['sertifikat'] ?? null
-            )));
-
-            if ($sertifikatRaw === 'YA') {
-                $isMemilikiSertifikat = true;
-            } elseif ($sertifikatRaw === 'TIDAK') {
-                $isMemilikiSertifikat = false;
-            } else {
-                throw new \Exception(
-                    "Nilai SERTIF tidak valid: '{$sertifikatRaw}'"
-                );
-            }
-
-            $nilai['peringkat_eligible_pdss'] = $peringkatPdss;
-            $nilai['is_memiliki_sertifikat_snbp'] = $isMemilikiSertifikat;
-
-            // Excel tidak menyediakan kolom deskripsi sertifikat
-            $nilai['deskripsi_sertifikat_snbp'] = '-';
-        }
 
         if ($subJalur) {
             $nilai['sub_jalur_mandiri'] = $subJalur;
@@ -270,291 +230,6 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
         );
 
         $this->parent->successCount++;
-    }
-
-    /**
-     * Import prestasi dari sheet Prestasi sekolah.
-     *
-     * Satu baris Excel dapat menghasilkan beberapa record prestasi.
-     */
-    private function importPrestasiRow(Collection $row, string $nama, int $rowNumber): void
-    {
-        $namaRaw = $this->getValue($row, $this->config['nama'] ?? null);
-        $ptRaw = $this->getValue($row, $this->config['pt'] ?? null);
-        $prodiRaw = $this->getValue($row, $this->config['prodi'] ?? null);
-        $strataRaw = $this->getValue($row, $this->config['strata'] ?? null);
-        $sertifikatRaw = $this->getValue($row, $this->config['sertifikat'] ?? null);
-
-        if (trim((string) $namaRaw) === '') {
-            throw new \Exception('Nama siswa kosong');
-        }
-
-        if (trim((string) $ptRaw) === '' || trim((string) $prodiRaw) === '') {
-            throw new \Exception('PTN atau program studi kosong');
-        }
-
-        if (trim((string) $strataRaw) === '') {
-            throw new \Exception('Jenjang pendidikan kosong');
-        }
-
-        // Cari siswa dengan pencocokan nama yang sudah dinormalisasi.
-        $namaKey = $this->normalizePrestasiValue($namaRaw);
-
-        $siswaMatches = Siswa::query()
-            ->get()
-            ->filter(
-                fn($item) => $this->normalizePrestasiValue($item->nama_lengkap) === $namaKey
-            )
-            ->values();
-
-        if ($siswaMatches->isEmpty()) {
-            throw new \Exception("Siswa tidak ditemukan: {$namaRaw}");
-        }
-
-        if ($siswaMatches->count() > 1) {
-            throw new \Exception(
-                "Nama siswa '{$namaRaw}' ditemukan lebih dari satu. Pencocokan dibatalkan."
-            );
-        }
-
-        $siswa = $siswaMatches->first();
-
-        // Normalisasi identitas tujuan studi.
-        $ptKey = $this->normalizePrestasiValue($ptRaw);
-        $prodiKey = $this->normalizeProgramStudi($prodiRaw);
-        $strataKey = $this->normalizePrestasiValue($strataRaw);
-
-        // Cari StudyTracer yang cocok berdasarkan siswa, PTN, prodi, dan jenjang.
-        $studyTracerMatches = StudyTracer::with('perguruanTinggi')
-            ->where('siswa_id', $siswa->id)
-            ->get()
-            ->filter(function ($item) use ($ptKey, $prodiKey, $strataKey) {
-                return $this->normalizePrestasiValue(
-                    $item->perguruanTinggi?->nama_pt
-                ) === $ptKey
-                    && $this->normalizeProgramStudi(
-                        $item->program_studi
-                    ) === $prodiKey
-                    && $this->normalizePrestasiValue(
-                        $item->strata_pendidikan
-                    ) === $strataKey;
-            })
-            ->values();
-
-        if ($studyTracerMatches->isEmpty()) {
-            throw new \Exception(
-                "StudyTracer tidak ditemukan untuk {$namaRaw} "
-                    . "({$ptRaw} - {$prodiRaw} - {$strataRaw})"
-            );
-        }
-
-        if ($studyTracerMatches->count() > 1) {
-            throw new \Exception(
-                "Ditemukan lebih dari satu StudyTracer yang cocok untuk {$namaRaw}. "
-                    . "Relasi prestasi tidak dibuat karena berpotensi salah."
-            );
-        }
-
-        $studyTracer = $studyTracerMatches->first();
-
-        // Kosong atau tanda '-' berarti siswa tidak memiliki data prestasi.
-        $prestasiRaw = trim((string) $sertifikatRaw);
-
-        if ($prestasiRaw === '' || $prestasiRaw === '-') {
-            return;
-        }
-
-        // Pecah isi sel berdasarkan nomor, bullet, atau awal deskripsi
-        // prestasi yang dikenali. Baris lanjutan tetap digabungkan.
-        $daftarPrestasi = $this->splitPrestasiDescriptions($prestasiRaw);
-
-        if (empty($daftarPrestasi)) {
-            return;
-        }
-
-        $jumlahDiproses = 0;
-
-        \Illuminate\Support\Facades\DB::transaction(function () use (
-            $daftarPrestasi,
-            $siswa,
-            $studyTracer,
-            &$jumlahDiproses
-        ) {
-            foreach ($daftarPrestasi as $deskripsi) {
-                $deskripsi = trim($deskripsi);
-
-                if ($deskripsi === '') {
-                    continue;
-                }
-
-                // nama_kompetisi dibatasi 255 karakter sesuai migration saat ini.
-                // Deskripsi lengkap disimpan pada kolom bidang.
-                $namaKompetisi = \Illuminate\Support\Str::limit(
-                    $deskripsi,
-                    255,
-                    ''
-                );
-
-                // firstOrCreate mencegah record yang sama dibuat ulang
-                // saat file Excel diimpor kembali.
-                $prestasi = PrestasiMurid::firstOrCreate(
-                    [
-                        'siswa_id' => $siswa->id,
-                        'nama_kompetisi' => $namaKompetisi,
-                        'bidang' => $deskripsi,
-                    ],
-                    [
-                        'jenis_prestasi' => 'Lainnya',
-                        'status_verifikasi' => 'pending',
-                    ]
-                );
-
-                // Hindari relasi pivot yang sama dibuat dua kali.
-                StudyTracerPrestasi::firstOrCreate([
-                    'study_tracer_id' => $studyTracer->id,
-                    'prestasi_murid_id' => $prestasi->id,
-                ]);
-
-                $jumlahDiproses++;
-            }
-        });
-
-        // successCount bertambah berdasarkan jumlah prestasi yang diproses.
-        $this->parent->successCount += $jumlahDiproses;
-    }
-
-    /**
-     * Memisahkan beberapa prestasi dari satu sel Excel.
-     */
-    private function splitPrestasiDescriptions(string $raw): array
-    {
-        // Ubah HTML break menjadi baris baru.
-        $raw = html_entity_decode(
-            $raw,
-            ENT_QUOTES | ENT_HTML5,
-            'UTF-8'
-        );
-
-        $raw = preg_replace('/<br\s*\/?>/i', "\n", $raw);
-        $raw = strip_tags($raw);
-
-        $lines = preg_split('/\R/u', $raw);
-
-        $items = [];
-
-        foreach ($lines as $line) {
-            $line = trim($line);
-
-            if ($line === '') {
-                continue;
-            }
-
-            // Deteksi nomor atau bullet pada awal baris.
-            $hasBullet = preg_match(
-                '/^(?:\d+\s*[.)]\s*|[-•]\s*)/u',
-                $line
-            );
-
-            // Hapus penanda nomor atau bullet.
-            $line = preg_replace(
-                '/^(?:\d+\s*[.)]\s*|[-•]\s*)/u',
-                '',
-                $line
-            );
-
-            $line = trim($line);
-
-            if ($line === '') {
-                continue;
-            }
-
-            // Deteksi awal deskripsi prestasi yang lazim ditemukan
-            // dalam template sekolah.
-            $isAchievementStart = preg_match(
-                '/^(?:'
-                    . 'juara\b|'
-                    . 'peserta\b|'
-                    . 'peraih\b|'
-                    . 'medali\b|'
-                    . 'silver medal\b|'
-                    . 'gold medal\b|'
-                    . 'bronze medal\b|'
-                    . 'diploma\b|'
-                    . 'anggota\b|'
-                    . 'sertifikat\b|'
-                    . 'olimpiade\b|'
-                    . 'olimp[iy]ade\b|'
-                    . 'finalis\b|'
-                    . 'delegasi\b|'
-                    . 'best delegate\b'
-                    . ')/iu',
-                $line
-            );
-
-            if (empty($items)) {
-                $items[] = $line;
-                continue;
-            }
-
-            if ($hasBullet || $isAchievementStart) {
-                $items[] = $line;
-            } else {
-                // Baris seperti "Bidang: Ekonomi" dan "Predikat A+"
-                // merupakan lanjutan dari prestasi sebelumnya.
-                $lastIndex = count($items) - 1;
-
-                $items[$lastIndex] .= ' ' . $line;
-            }
-        }
-
-        // Rapikan spasi dan hapus hasil kosong.
-        return array_values(array_filter(
-            array_map(
-                fn($item) => trim(preg_replace('/\s+/u', ' ', $item)),
-                $items
-            ),
-            fn($item) => $item !== ''
-        ));
-    }
-
-    /**
-     * Normalisasi teks untuk pencocokan nama, PTN, prodi, dan jenjang.
-     */
-    private function normalizePrestasiValue(mixed $value): string
-    {
-        $value = str_replace("\xC2\xA0", ' ', (string) $value);
-
-        $value = \Illuminate\Support\Str::ascii(
-            \Illuminate\Support\Str::upper(trim($value))
-        );
-
-        $value = preg_replace('/[^A-Z0-9]+/', ' ', $value);
-
-        return trim(preg_replace('/\s+/', ' ', $value));
-    }
-
-    /**
-     * Normalisasi program studi untuk pencocokan data Excel dan StudyTracer.
-     */
-    private function normalizeProgramStudi(mixed $value): string
-    {
-        $value = $this->normalizePrestasiValue($value);
-
-        // Hilangkan awalan jenjang pendidikan.
-        $value = preg_replace(
-            '/^(?:S[1-3]|D[1-4]|D I{1,3}V?)\s+/u',
-            '',
-            $value
-        );
-
-        // Hilangkan awalan FAKULTAS.
-        $value = preg_replace(
-            '/^FAKULTAS\s+/u',
-            '',
-            $value
-        );
-
-        return trim($value);
     }
 
     private function getSkorDirectFromExcel($namaSiswa)
@@ -723,6 +398,10 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             throw new \Exception(
                 "Study tracer {$jalurMasuk} untuk {$nama} tidak dapat dicocokkan secara aman{$detail}"
             );
+        }
+
+        if ($selected->pluck('siswa_id')->unique()->count() !== 1) {
+            throw new \InvalidArgumentException('Student identity missing or ambiguous');
         }
 
         foreach ($selected as $studyTracer) {
