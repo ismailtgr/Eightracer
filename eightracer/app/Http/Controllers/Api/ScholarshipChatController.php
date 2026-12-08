@@ -19,11 +19,13 @@ class ScholarshipChatController extends Controller
         abort_unless($r->user()->role === 'siswa', 403);
         $input=$this->input($r);
         $personal = $service->requestsPersonalAssessment($input['message']);
-        if(!$personal && isset($input['beasiswa_id'])) {
+        $profileMaintenance = $service->requestsProfileMaintenance($input['message']);
+        if(!$personal && !$profileMaintenance && isset($input['beasiswa_id'])) {
             $program=\App\Models\BasisDataBeasiswa::where('is_active',true)->get()->sortByDesc(fn($p)=>mb_strlen($p->nama_beasiswa))->first(fn($p)=>mb_stripos($input['message'],$p->nama_beasiswa)!==false)
                 ?? \App\Models\BasisDataBeasiswa::where('is_active',true)->findOrFail($input['beasiswa_id']);
             return response()->json(['data'=>$service->information($program,$input['message'],app(\App\Services\School\LocalStudentPreview::class)->enabled($r))]);
         }
+        if ($profileMaintenance) unset($input['beasiswa_id']);
         $s = $r->user()->siswa;
         abort_unless($s, 404);
         return response()->json(['data' => $service->answer($s, $input)]);

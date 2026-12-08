@@ -24,6 +24,10 @@ class ScholarshipChat
         } elseif(preg_match('/syarat|kriteria|dokumen|kelayakan|untuk siapa|siapa yang bisa/iu',$question)) {
             $rows=array_map(fn($c)=>'- '.$c['name'].': '.$c['operator'].' '.$c['required'],$data['criteria']);
             $answer.="\n\n**Persyaratan Umum:**\n".($rows?implode("\n",$rows):'Persyaratan mengikuti ketentuan resmi penyelenggara.');
+        } elseif(preg_match('/kapan|jadwal|tanggal|tenggat|deadline|masih buka/iu',$question)) {
+            $answer.="\n\n**Jadwal Pendaftaran:**\n".($data['opens']||$data['closes']?implode(' – ',array_filter([$data['opens'],$data['closes']])):($data['period']??'Tanggal belum tercatat di katalog.'));
+        } elseif(preg_match('/cara mendaftar|bagaimana daftar|langkah pendaftaran|proses pendaftaran/iu',$question)) {
+            $answer.="\n\n**Cara Mendaftar:**\n".($data['registrationUrl']?'Buka situs pendaftaran penyelenggara: '.$data['registrationUrl']:'Tautan pendaftaran belum tercatat. Cari pengumuman melalui kanal resmi penyelenggara.')."\nPeriksa syarat dan jadwal sebelum mengirim formulir.";
         } elseif(preg_match('/persiap|siapkan|pendaftar|mendaftar/iu',$question)) {
             $answer.="\n\n**Persiapan Umum:**\n- Siapkan salinan rapor dan identitas.\n- Periksa dokumen wajib pada ketentuan resmi penyelenggara.\n- Catat jadwal dan tata cara pendaftaran.\n\nDaftar ini merupakan panduan persiapan umum.";
         } else $answer.="\n\n**Tentang Beasiswa:**\n".($data['description']??'Rincian program belum tersedia.');
@@ -35,22 +39,49 @@ class ScholarshipChat
 
     public function requestsPersonalAssessment(string $question): bool
     {
-        return (bool) preg_match('/\b(?:profilku|raporku|nilaiku|penghasilanku|kecocokanku)\b|\b(?:aku|saya)\b.{0,55}\b(?:cocok|layak|memenuhi|lolos)\b|\b(?:cocok|layak|sesuai)\s+(?:buat|untuk)\s+(?:aku|saya)\b|\b(?:untukku|buatku)\b.{0,35}\b(?:cocok|layak)\b|\b(?:cocok|layak|sesuai)\s+untukku\b|\b(?:hitung|cek|nilai)\b.{0,30}\b(?:kecocokan|kelayakan)\b/iu', $question);
+        return (bool) preg_match('/\b(?:profilku|raporku|nilaiku|penghasilanku|kecocokanku)\b|\b(?:aku|saya)\b.{0,55}\b(?:cocok|layak|memenuhi|lolos)\b|\b(?:cocok|layak|sesuai)\s+(?:buat|untuk)\s+(?:aku|saya)\b|\b(?:untukku|buatku)\b.{0,35}\b(?:cocok|layak)\b|\b(?:cocok|layak|sesuai)\s+untukku\b|\b(?:hitung|cek|nilai)\b.{0,30}\b(?:kecocokan|kelayakan)\b|\b(?:cocok|sesuai|layak)\s+beasiswa\s+apa\b|\b(?:rekomendasi|carikan|pilihkan).{0,40}beasiswa.{0,25}\b(?:untuk|buat)\s+(?:saya|aku)\b|mengapa.*(?:rekomendasi|dipilih)|kenapa.*(?:rekomendasi|dipilih)|kriteria mana.*(?:terpenuhi|dipenuhi)|informasi profil.*(?:lengkap|dilengkapi)|data profil.*(?:lengkap|dilengkapi)/iu', $question);
+    }
+
+    public function requestsProfileMaintenance(string $question): bool
+    {
+        return (bool) preg_match('/(?:bagaimana|gimana|cara).{0,35}(?:memperbarui|memperbaiki|mengubah|ubah|edit|melengkapi).{0,35}(?:profil|biodata|data)|(?:profil|biodata|data).{0,35}(?:diperbarui|diubah|diisi|diedit)/iu', $question);
     }
 
     public function answer(Siswa $student, array $input): array
     {
-        [$profile, $catalog] = app(ScholarshipRecommendationService::class)->sources($student, $input['target_jenjang'] ?? null);
+        if ($this->requestsProfileMaintenance($input['message'])) {
+            return ['answer' => 'Menu Profil Akun saat ini hanya menampilkan informasi akun dan belum menyediakan formulir untuk mengubah data akademik atau biodata siswa. Untuk memperbarui data yang dipakai dalam rekomendasi, hubungi Admin Sekolah atau Guru BK agar perubahan diperiksa dan dicatat. Setelah data diperbarui, ajukan rekomendasi kembali supaya hasilnya memakai catatan terbaru.',
+                'status' => 'general_information', 'llm_used' => false, 'beasiswa_id' => null,
+                'suggestions' => [], 'sources' => [['id' => 'guidance:profile-update', 'label' => 'Panduan pembaruan data siswa', 'url' => null]]];
+        }
+        $recommendations = app(ScholarshipRecommendationService::class);
+        [$profile, $availableCatalog] = $recommendations->sources($student, $input['target_jenjang'] ?? null);
+        $catalog = $recommendations->catalogForGuidance();
         // A program named in the new message overrides the previous conversation context.
         $named = $this->findInMessage($input['message'], $catalog);
         $selected = $named ?? (isset($input['beasiswa_id']) ? $catalog->firstWhere('id', $input['beasiswa_id']) : null);
+        $selectedAvailable = $selected ? $availableCatalog->firstWhere('id', $selected->id) : null;
+        $general = app(ScholarshipGeneralGuidance::class);
+        $profileQuestion = (bool) preg_match('/informasi profil.*(?:lengkap|dilengkapi)|data profil.*(?:lengkap|dilengkapi)|profil.*(?:perlu diisi|harus diisi)/iu', $input['message']);
+        if ($profileQuestion) {
+            return $general->answer($catalog->toArray(), $input['message'], $selected ? (int) $selected->id : null,
+                (bool) config('scholarship_ml.enabled', true),$input['target_jenjang']??$profile['target_jenjang']??null,$profile);
+        }
         if ($selected && !$this->requestsPersonalAssessment($input['message'])) {
             return $this->information($selected, $input['message']);
         }
-        $general = app(ScholarshipGeneralGuidance::class);
-        if (!$general->hasAssessmentData($profile)) {
+        if (! $this->requestsPersonalAssessment($input['message'])) {
+            return $general->answer($catalog->toArray(), $input['message'], null,
+                (bool) config('scholarship_ml.enabled', true),$input['target_jenjang']??$profile['target_jenjang']??null,$profile);
+        }
+        if ($selected && ! $selectedAvailable) {
+            return $general->answer($catalog->toArray(), $input['message'], (int) $selected->id,
+                (bool) config('scholarship_ml.enabled', true),$input['target_jenjang']??$profile['target_jenjang']??null,$profile);
+        }
+        $assessmentPrograms = $selected ? [$selectedAvailable->toArray()] : $availableCatalog->toArray();
+        if (!$general->hasAssessmentData($profile, $assessmentPrograms)) {
             return $general->answer($catalog->toArray(), $input['message'], $selected ? (int) $selected->id : null,
-                (bool) config('scholarship_ml.enabled', true));
+                (bool) config('scholarship_ml.enabled', true),$input['target_jenjang']??$profile['target_jenjang']??null,$profile);
         }
         $intent = $this->intent($input['message']);
         if (! $selected) {

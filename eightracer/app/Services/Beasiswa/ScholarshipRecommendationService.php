@@ -37,6 +37,13 @@ class ScholarshipRecommendationService
         return [$profile, $catalog, hash('sha256', json_encode([$profile, $catalog->toArray(), $programs->toArray()], JSON_THROW_ON_ERROR))];
     }
 
+    /** Full active school catalog for factual chat answers, including records with past or unknown dates. */
+    public function catalogForGuidance()
+    {
+        return StudentScholarshipAvailability::scope(BasisDataBeasiswa::with('kriteriaKelayakanBeasiswa')
+            ->where('is_active', true))->orderBy('id')->get();
+    }
+
     public function preview(Siswa $siswa, ?string $target = null, ?int $programId = null): array
     {
         [$profile, $catalog, $fingerprint] = $this->sources($siswa, $target);

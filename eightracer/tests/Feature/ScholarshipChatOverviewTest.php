@@ -63,7 +63,7 @@ class ScholarshipChatOverviewTest extends TestCase
             ->assertJsonPath('data.ranking.alasan_status', 'profile_insufficient')
             ->assertJsonCount(0, 'data.candidates')
             ->assertJsonMissingPath('data.eligibility')
-            ->assertSee('Data profilmu belum cukup');
+            ->assertSee('Data profil belum cukup untuk menilai kecocokan');
         $this->assertDatabaseCount('student_scholarship_results', 0);
         Http::assertNothingSent();
     }
@@ -93,15 +93,15 @@ class ScholarshipChatOverviewTest extends TestCase
         $this->program('Program Akademik', 85);
         $this->signIn($user);
         foreach ([
-            ['Apa yang perlu aku persiapkan?', 'preparation_guidance', 'salinan rapor'],
-            ['Dokumen apa yang harus disiapkan?', 'preparation_guidance', 'identitas'],
-            ['Apa saja persyaratannya?', 'requirements_overview', 'TKA'],
-            ['Kapan pendaftarannya dibuka?', 'schedule_overview', 'belum tercatat'],
+            ['Apa yang perlu aku persiapkan?', 'general_information', 'rapor'],
+            ['Dokumen apa yang harus disiapkan?', 'general_information', 'identitas'],
+            ['Apa saja persyaratannya?', 'general_information', 'TKA minimum'],
+            ['Kapan pendaftarannya dibuka?', 'general_information', 'belum dapat dipastikan'],
             ['Kenapa beasiswa ini direkomendasikan?', 'recommendation_overview', 'Program Akademik'],
         ] as [$message, $status, $text]) {
-            $this->postJson('/api/chat-beasiswa', ['message' => $message])->assertOk()
-                ->assertJsonPath('data.status', $status)->assertJsonPath('data.suggestions', [])
-                ->assertSee($text)->assertDontSee('Pilih satu program');
+            $response=$this->postJson('/api/chat-beasiswa', ['message' => $message])->assertOk()
+                ->assertJsonPath('data.status', $status)->assertSee($text)->assertDontSee('Pilih satu program');
+            $response->assertJsonCount($status==='recommendation_overview'?0:1,'data.suggestions');
         }
         $this->assertDatabaseCount('rekomendasi_beasiswa', 0);
         Http::assertNothingSent();
@@ -134,9 +134,8 @@ class ScholarshipChatOverviewTest extends TestCase
         $user=$this->account(); $student=$this->student($user,['nilai_tka'=>90]); $this->classroom($student);
         $program=$this->program('Program Akademik',85); $this->signIn($user);
         $overview=$this->postJson('/api/chat-beasiswa',['message'=>'Apa saja persyaratannya?'])->assertOk();
-        $this->assertStringContainsString('🎓',$overview->json('data.answer'));
-        $this->assertStringContainsString("**Persyaratan:**\n- Nilai TKA >= 85",$overview->json('data.answer'));
-        $this->assertTrue($overview->json('data.candidates.0.evaluasi.memenuhi'));
+        $this->assertStringContainsString("**Persyaratan yang tercatat:**\n- TKA minimum: >= 85",$overview->json('data.answer'));
+        $overview->assertJsonPath('data.status','general_information')->assertJsonMissingPath('data.eligibility');
         $selected=$this->postJson('/api/chat-beasiswa',['message'=>'Apa saja persyaratannya?','beasiswa_id'=>$program->id])->assertOk();
         $this->assertStringContainsString("**Persyaratan Umum:**\n- ",$selected->json('data.answer'));
         $selected->assertJsonMissingPath('data.eligibility')->assertJsonPath('data.status','general_information');

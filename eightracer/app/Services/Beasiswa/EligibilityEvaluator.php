@@ -18,8 +18,15 @@ class EligibilityEvaluator
             $supported = in_array($field, self::FIELDS, true)
                 && in_array($operator, ['=', '!=', '>=', '<=', '>', '<'], true);
             $numeric = $field !== 'status_eligible';
+            $minimum = $numeric && is_numeric($expected) ? (float) $expected : null;
+            $nonDiscriminative = $numeric && (
+                ($operator === '>=' && $minimum === 0.0)
+                || (in_array($field, ['nilai_tka', 'rata_rapor', 'rata_rapor_kelas_12', 'persentase_kehadiran', 'skor_prestasi'], true)
+                    && $operator === '<=' && $minimum !== null && $minimum >= 100.0)
+            );
             $known = $supported && $actual !== null
-                && (! $numeric || (is_numeric($actual) && is_numeric($expected)));
+                && (! $numeric || (is_numeric($actual) && is_numeric($expected)))
+                && ! $nonDiscriminative;
             if ($known) {
                 $a = $numeric ? (float) $actual : (string) $actual;
                 $b = $numeric ? (float) $expected : (string) $expected;

@@ -24,7 +24,7 @@ class StudentScholarshipCatalogTest extends TestCase {
   $fif=$this->program('Beasiswa FIF Group');$visible=$this->program('Hainan Provincial Government Scholarship (HGS)');$this->signIn($this->account());
   $this->getJson('/api/beasiswa-siswa')->assertOk()->assertJsonPath('total',1)->assertJsonPath('data.0.id',$visible->id)->assertDontSee('FIF Group');
   $this->getJson('/api/beasiswa-siswa/'.$fif->id)->assertNotFound();
-  $this->getJson('/api/beasiswa-siswa/'.$visible->id)->assertOk()->assertJsonPath('data.officialSources.0.label','Hainan Medical University')->assertJsonPath('data.officialSources.0.url','https://muhn.edu.cn/gjxy/info/1432/30314.htm');
+  $this->getJson('/api/beasiswa-siswa/'.$visible->id)->assertOk()->assertJsonPath('data.officialSources.0.label','Hainan Medical University — ketentuan beasiswa HGS')->assertJsonPath('data.officialSources.0.url','https://muhn.edu.cn/gjxy/info/1452/30214.htm');
  }
  public function test_fif_group_is_excluded_from_student_recommendation_sources():void {
   $fif=$this->program('FIF Group Scholarship');$visible=$this->program('Program Beasiswa Lain');$student=$this->student();$this->classroom($student);

@@ -38,24 +38,24 @@ class ScholarshipChatResilienceTest extends TestCase
             'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $json]]]]])]);
     }
 
-    public function test_repeated_questions_use_cached_validated_sections_and_allow_more_than_five_messages(): void
+    public function test_repeated_personal_recommendations_use_cached_validated_sections_and_allow_more_than_five_messages(): void
     {
         $this->prepareStudent();
         $this->provider();
         foreach (range(1, 8) as $i) {
-            $this->postJson('/api/chat-beasiswa', ['message' => 'Apa yang perlu aku persiapkan?'])->assertOk()
-                ->assertJsonPath('data.llm_used', true)->assertSee('salinan rapor');
+            $this->postJson('/api/chat-beasiswa', ['message' => 'Aku cocok beasiswa apa'])->assertOk()
+                ->assertJsonPath('data.llm_used', true)->assertJsonCount(1, 'data.candidates');
         }
         Http::assertSentCount(1);
     }
 
-    public function test_provider_budget_keeps_answering_from_backend_instead_of_blocking_the_conversation(): void
+    public function test_provider_budget_keeps_personal_answers_available_from_backend_facts(): void
     {
         $this->prepareStudent();
         $this->provider();
         config(['gemini.chat_llm_per_minute' => 1]);
-        $this->postJson('/api/chat-beasiswa', ['message' => 'Apa yang perlu aku persiapkan?'])->assertOk()->assertJsonPath('data.llm_used', true);
-        $this->postJson('/api/chat-beasiswa', ['message' => 'Apa saja persyaratannya?'])->assertOk()
+        $this->postJson('/api/chat-beasiswa', ['message' => 'Aku cocok beasiswa apa'])->assertOk()->assertJsonPath('data.llm_used', true);
+        $this->postJson('/api/chat-beasiswa', ['message' => 'Apakah aku memenuhi syarat beasiswa?'])->assertOk()
             ->assertJsonPath('data.llm_used', false)->assertSee('TKA');
         Http::assertSentCount(1);
     }
@@ -65,7 +65,7 @@ class ScholarshipChatResilienceTest extends TestCase
         $this->prepareStudent();
         config(['gemini.api_key' => 'synthetic-test-key']);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => 'PRIVATE_PROVIDER_DETAIL'], 429)]);
-        foreach (['Apa yang perlu aku persiapkan?', 'Apa saja persyaratannya?'] as $message) {
+        foreach (['Aku cocok beasiswa apa', 'Apakah aku memenuhi syarat beasiswa?'] as $message) {
             $this->postJson('/api/chat-beasiswa', compact('message'))->assertOk()
                 ->assertJsonPath('data.llm_used', false)->assertDontSee('PRIVATE_PROVIDER_DETAIL');
         }
