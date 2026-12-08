@@ -28,4 +28,19 @@ class StudentFlowRegressionTest extends TestCase {
   $url='/api/jejak-alumni?perguruan_tinggi_id='.$target->perguruan_tinggi_id.'&program_studi=Informatika&jalur_masuk=Mandiri';
   $this->getJson($url)->assertOk()->assertJsonPath('total',1)->assertJsonPath('data.0.id',$target->id);
  }
+ public function test_public_student_list_and_detail_both_exclude_local_synthetic_alumni():void {
+  $sample=$this->student(null,['nama_lengkap'=>'Alumni Uji Lokal','catatan'=>json_encode(['fixture_key'=>'b4-local-alumni-20261111','synthetic'=>true])]);
+  $sampleAdmission=$this->admission($sample);$sampleAdmission->update(['izinkan_tampil_di_buku'=>true]);
+  $real=$this->student(null,['nama_lengkap'=>'Alumni Terverifikasi']);
+  $realAdmission=$this->admission($real);$realAdmission->update(['izinkan_tampil_di_buku'=>true]);
+  $this->signIn($this->account());
+  $this->getJson('/api/jejak-alumni?include_filters=1')->assertOk()
+   ->assertJsonPath('total',1)->assertJsonPath('data.0.id',$realAdmission->id)
+   ->assertDontSee('Alumni Uji Lokal');
+  $this->getJson('/api/jejak-alumni?search=Alumni%20Uji%20Lokal&include_filters=1')->assertOk()
+   ->assertJsonPath('total',0)->assertJsonCount(1,'filters.universities')
+   ->assertJsonPath('filters.universities.0.value',(string)$realAdmission->perguruan_tinggi_id);
+  $this->getJson('/api/jejak-alumni/'.$sampleAdmission->id)->assertNotFound();
+  $this->getJson('/api/jejak-alumni/'.$realAdmission->id)->assertOk();
+ }
 }

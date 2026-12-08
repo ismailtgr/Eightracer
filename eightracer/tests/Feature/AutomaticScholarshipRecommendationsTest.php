@@ -41,12 +41,14 @@ class AutomaticScholarshipRecommendationsTest extends TestCase
         $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('data.kandidat.0.evaluasi.memenuhi',false);
     }
 
-    public function test_unknown_data_remains_visible_as_unknown_without_fabricating_eligibility(): void
+    public function test_missing_assessment_data_returns_general_catalog_information_without_eligibility_scores(): void
     {
         $u=$this->account();$s=$this->student($u);$this->classroom($s);$this->program();$this->signIn($u);
-        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('data.kandidat.0.evaluasi.lengkap',false)
-            ->assertJsonPath('data.kandidat.0.evaluasi.memenuhi',false)->assertJsonPath('data.kandidat.0.evaluasi.checklist.0.status','belum_diketahui');
+        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('state','general_information')
+            ->assertJsonPath('data.status','general_information')->assertJsonCount(0,'data.candidates')
+            ->assertJsonMissingPath('data.eligibility')->assertJsonMissingPath('generated_at');
         $this->assertNull($s->fresh()->nilai_tka);
+        $this->assertDatabaseCount('student_scholarship_results',0);Http::assertNothingSent();
     }
 
     public function test_student_identity_is_bound_to_login_and_cannot_be_replaced_by_query(): void
@@ -65,21 +67,24 @@ class AutomaticScholarshipRecommendationsTest extends TestCase
         config(['gemini.api_key'=>'test-only-key']);
         Http::fake(['generativelanguage.googleapis.com/*'=>function($request)use($s,$u,$b){
             foreach(['PRIVATE_STUDENT',$s->nisn,$u->email] as $private)$this->assertStringNotContainsString($private,$request['input']);
-            $json=json_encode(['rekomendasi'=>[['beasiswa_id'=>$b->id,'alasan'=>'Nilai memenuhi kriteria yang tercatat.','persiapan'=>['Siapkan dokumen persyaratan.']]]]);
+            $json=json_encode(['rekomendasi'=>[['beasiswa_id'=>$b->id,'fokus_kriteria'=>[]]]]);
             return Http::response(['status'=>'completed','steps'=>[['type'=>'model_output','content'=>[['type'=>'text','text'=>$json]]]]]);
         }]);
         $this->signIn($u);
         for($i=0;$i<2;$i++)$this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('data.llm_used',true)
-            ->assertJsonPath('data.kandidat.0.alasan','Nilai memenuhi kriteria yang tercatat.');
+            ->assertJsonPath('data.kandidat.0.alasan','Data yang tersedia memenuhi kriteria yang tercatat. Ini bukan jaminan penerimaan beasiswa.')
+            ->assertJsonPath('data.kandidat.0.persiapan.0','Periksa jadwal dan ketentuan terbaru pada sumber resmi penyelenggara.');
         Http::assertSentCount(1);
     }
 
-    public function test_gemini_failure_keeps_rankings_and_college_preparation_for_active_sma_students(): void
+    public function test_missing_profile_uses_general_catalog_information_without_calling_gemini(): void
     {
         $u=$this->account();$s=$this->student($u);$this->classroom($s);$this->program('Kuliah',80,['jenjang'=>'Kuliah']);
         config(['gemini.api_key'=>'test-only-key']);Http::fake(['generativelanguage.googleapis.com/*'=>Http::response(['error'=>'PRIVATE_PROVIDER_ERROR'],429)]);
         $this->signIn($u);
-        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('data.target_jenjang','Kuliah')
-            ->assertJsonPath('data.llm_used',false)->assertJsonCount(1,'data.kandidat')->assertDontSee('PRIVATE_PROVIDER_ERROR');
+        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('state','general_information')
+            ->assertJsonPath('data.status','general_information')->assertJsonCount(0,'data.candidates')
+            ->assertJsonMissingPath('data.eligibility')->assertDontSee('PRIVATE_PROVIDER_ERROR');
+        Http::assertNothingSent();
     }
 }

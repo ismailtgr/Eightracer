@@ -27,6 +27,15 @@ class StudentScholarshipCatalogTest extends TestCase {
   $this->source($other,$a,'KIP-K');$this->signIn($this->account());
   $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonCount(1,'data.recipients.data')->assertJsonPath('data.recipients.data.0.name','Penerima Sebenarnya')->assertJsonPath('data.recipients.data.0.admissionId',$a->id)->assertDontSee('PRIVATE_HIDDEN')->assertDontSee('Penerima Program Lain')->assertDontSee('PRIVATE_PHONE')->assertDontSee($s->nisn);
  }
+ public function test_staff_detail_includes_confirmed_school_recipients_while_student_view_keeps_publication_rules():void {
+  $p=$this->program('Beasiswa Tercatat');$s=$this->student(null,['nama_lengkap'=>'Penerima Internal','tahun_lulus'=>2026]);$a=$this->admission($s);
+  $progress=AlumniProgress::create(['siswa_id'=>$s->id,'study_tracer_id'=>$a->id,'tahun_lulus'=>2026,'periode'=>'Ganjil 2026/2027','semester'=>1,'tanggal_update'=>today(),'is_current'=>true,'is_published'=>false,'penerima_kipk'=>false]);
+  AlumniProgressBeasiswa::create(['alumni_progress_id'=>$progress->id,'beasiswa_id'=>$p->id,'status_beasiswa'=>'diterima']);
+  $this->signIn($this->account('administrator'));
+  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonPath('data.recipients.total',1)->assertJsonPath('data.recipients.data.0.name','Penerima Internal')->assertJsonPath('data.recipients.data.0.evidence','confirmed_award')->assertDontSee($s->nisn)->assertDontSee('PRIVATE_PHONE');
+  $this->signIn($this->account());
+  $this->getJson('/api/beasiswa-siswa/'.$p->id)->assertOk()->assertJsonCount(0,'data.recipients.data');
+ }
  public function test_latest_published_rejection_does_not_turn_into_a_recipient_from_an_old_source():void {
   $p=$this->program('KIP-K');$s=$this->student();$a=$this->admission($s);$a->update(['izinkan_tampil_di_buku'=>true]);$this->source($s,$a,'KIP K');
   $progress=AlumniProgress::create(['siswa_id'=>$s->id,'study_tracer_id'=>$a->id,'tahun_lulus'=>2026,'periode'=>'Ganjil 2026/2027','semester'=>1,'tanggal_update'=>today(),'is_current'=>true,'is_published'=>true,'penerima_kipk'=>false]);

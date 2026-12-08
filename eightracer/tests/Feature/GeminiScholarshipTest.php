@@ -57,7 +57,7 @@ class GeminiScholarshipTest extends TestCase
     {
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed', 'steps' => [[
             'type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode(['rekomendasi' => [[
-                'beasiswa_id' => $id, 'alasan' => 'Memenuhi syarat TKA pada katalog.', 'persiapan' => ['Siapkan dokumen sesuai katalog.'],
+                'beasiswa_id' => $id, 'fokus_kriteria' => [],
             ]]])]],
         ]]])]);
     }
@@ -70,7 +70,10 @@ class GeminiScholarshipTest extends TestCase
         $this->fakeGemini($b->id);
         $this->signIn($this->user('administrator'));
         $draft = $this->postJson("/api/siswa/{$siswa->id}/rekomendasi-beasiswa/generate")
-            ->assertCreated()->assertJsonPath('data.status_review', 'pending')->json('data.id');
+            ->assertCreated()->assertJsonPath('data.status_review', 'pending')
+            ->assertJsonPath('data.rekomendasi_beasiswa_detail.0.alasan_rekomendasi', 'Data yang tersedia memenuhi kriteria yang tercatat. Ini bukan jaminan penerimaan beasiswa.')
+            ->assertJsonPath('data.rekomendasi_beasiswa_detail.0.persiapan.0', 'Periksa jadwal dan ketentuan terbaru pada sumber resmi penyelenggara.')
+            ->json('data.id');
         Http::assertSent(fn ($r) => str_ends_with($r->url(), '/v1beta/interactions') && $r['store'] === false
             && ! str_contains(json_encode($r->data()), 'PRIVATE_NAME')
             && ! str_contains(json_encode($r->data()), $siswa->nisn));
@@ -100,6 +103,37 @@ class GeminiScholarshipTest extends TestCase
         $this->signIn($this->user('administrator'));
         $this->postJson("/api/siswa/{$siswa->id}/rekomendasi-beasiswa/generate")->assertStatus(503);
         $this->assertSame(0, RekomendasiBeasiswa::count());
+    }
+
+    public function test_free_form_provider_claims_are_rejected_and_never_saved(): void
+    {
+        $siswa = $this->student($this->user());
+        $b = $this->scholarship();
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed', 'steps' => [[
+            'type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode(['rekomendasi' => [[
+                'beasiswa_id' => $b->id,
+                'alasan' => 'Kamu pasti diterima dan mendapat biaya penuh.',
+                'persiapan' => ['Kirim dokumen tambahan yang tidak tercatat.'],
+            ]]])]],
+        ]]])]);
+        $this->signIn($this->user('administrator'));
+        $this->postJson("/api/siswa/{$siswa->id}/rekomendasi-beasiswa/generate")->assertStatus(503);
+        $this->assertDatabaseCount('rekomendasi_beasiswa', 0);
+        $this->assertDatabaseCount('rekomendasi_beasiswa_detail', 0);
+    }
+
+    public function test_ai_cannot_select_a_criterion_already_marked_as_met(): void
+    {
+        $siswa = $this->student($this->user());
+        $b = $this->scholarship();
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed', 'steps' => [[
+            'type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode(['rekomendasi' => [[
+                'beasiswa_id' => $b->id, 'fokus_kriteria' => [0],
+            ]]])]],
+        ]]])]);
+        $this->signIn($this->user('administrator'));
+        $this->postJson("/api/siswa/{$siswa->id}/rekomendasi-beasiswa/generate")->assertStatus(503);
+        $this->assertDatabaseCount('rekomendasi_beasiswa', 0);
     }
 
     public function test_stale_draft_cannot_be_published(): void

@@ -23,6 +23,8 @@ class ScholarshipRecommendationService
         $profile['target_jenjang'] = $target ?? $profile['jenjang'];
         $profile['ml_interest_document'] = $this->interests->document($siswa);
         $profile['ml_ranking_version'] = [TfidfScholarshipModel::VERSION, 'criteria-first-highlight-20261114-v2', (bool) config('scholarship_ml.enabled', true)];
+        // Invalidate persisted student output created while Gemini could return unverified prose.
+        $profile['recommendation_explanation_version'] = 'verified-criteria-copy-v1';
         $profile['program_statuses'] = [];
         $programs = ProgramEligibilitas::where('is_active', true)->orderBy('id')->get();
         foreach ($programs as $p) {
@@ -142,7 +144,7 @@ class ScholarshipRecommendationService
                 'Data sumber berubah. Hitung ulang rekomendasi.');
             $recommendation = RekomendasiBeasiswa::create([
                 'target_jenjang' => $preview['target_jenjang'], 'siswa_id' => $siswa->id, 'tanggal_rekomendasi' => today(), 'status_review' => 'pending',
-                'ai_model' => config('gemini.model'), 'prompt_version' => 'beasiswa-v1', 'source_fingerprint' => $preview['source_fingerprint'],
+                'ai_model' => config('gemini.model'), 'prompt_version' => 'beasiswa-verified-v2', 'source_fingerprint' => $preview['source_fingerprint'],
             ]);
             foreach ($candidates as $candidate) {
                 $id = $candidate['beasiswa_id'];

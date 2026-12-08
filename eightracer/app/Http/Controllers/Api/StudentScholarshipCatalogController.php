@@ -14,6 +14,7 @@ class StudentScholarshipCatalogController extends Controller {
  }
  public function show(Request $request,BasisDataBeasiswa $beasiswa,StudentScholarshipCatalog $catalog) {
   $this->access($request);abort_if($request->query(),422);abort_unless($beasiswa->is_active,404);
-  return response()->json(['data'=>$catalog->program($beasiswa->load('kriteriaKelayakanBeasiswa'),true,app(\App\Services\School\LocalStudentPreview::class)->enabled($request))]);
+  $staffView=SchoolAccess::isStaff($request->user());
+  return response()->json(['data'=>$catalog->program($beasiswa->load('kriteriaKelayakanBeasiswa'),true,app(\App\Services\School\LocalStudentPreview::class)->enabled($request),$staffView)]);
  }
 }

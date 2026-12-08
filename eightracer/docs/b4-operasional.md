@@ -15,14 +15,21 @@ Pemasangan aktual lihat `installation-status.json` di paket hasil. Pengujian ter
 
 `b4-schema-reference.sql` bukan skrip upgrade. Jangan menjalankan migrate:fresh, reset, seed atau drop tabel pada database sekolah. Empat tabel tambahan menyimpan alur kerja, bukan data latihan.
 
-4. PDF memerlukan Python 3 dan ReportLab. Buat lingkungan Python milik proyek/hosting, lalu install requirement yang dipin:
+4. PDF memerlukan Python 3 dan ReportLab di **server backend Laravel** (bukan di browser, frontend, atau Supabase). Buat lingkungan Python milik proyek/hosting, lalu install requirement yang dipin:
 
 ```powershell
 python -m venv .venv-pdf
 .\.venv-pdf\Scripts\python.exe -m pip install -r tools/requirements-pdf.txt
 ```
 
-Atur `B4_PYTHON_BINARY` ke executable Python lingkungan tersebut melalui environment deployment. Jangan memasukkan direktori Codex/runtime laptop ke kode produksi. Jika runtime belum tersedia, endpoint PDF mengembalikan 503 generik. Contoh PDF yang disertakan berisi data sintetis.
+Untuk Linux/container, perintahnya setara:
+
+```sh
+python3 -m venv .venv-pdf
+.venv-pdf/bin/python -m pip install -r tools/requirements-pdf.txt
+```
+
+Atur `B4_PYTHON_BINARY` melalui environment deployment ke executable di lingkungan tersebut, misalnya `/app/eightracer/.venv-pdf/bin/python` pada Linux atau path `.venv-pdf\Scripts\python.exe` pada Windows. Pada container, pasang dependensi saat image dibangun agar tidak bergantung pada perubahan runtime. PHP juga harus mengizinkan `proc_open` agar Laravel dapat memanggil renderer. Jangan memasukkan direktori Codex/runtime laptop ke kode produksi. Setelah mengatur variabel, muat ulang konfigurasi Laravel bila config cache digunakan, lalu jalankan `php artisan b4:pdf-check`. Perintah ini membuat PDF contoh tanpa membaca atau mengubah database. Deploy dianggap siap untuk ekspor PDF hanya jika perintah tersebut berhasil. Jika runtime belum tersedia, endpoint PDF mengembalikan 503 generik. Contoh PDF yang disertakan berisi data sintetis.
 
 5. Jalankan worker queue untuk commit impor (misalnya database queue); konfigurasi service sesuai hosting:
 

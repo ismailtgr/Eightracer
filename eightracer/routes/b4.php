@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AlumniDirectoryController;
+use App\Http\Controllers\Api\AlumniAdmissionEditorController;
 use App\Http\Controllers\Api\SchoolScholarshipAnalyticsController;
 use App\Http\Controllers\Api\AlumniProgressEditorController;
 use App\Http\Controllers\Api\BulkImportController;
@@ -19,6 +20,7 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::post('/chat-beasiswa', [ScholarshipChatController::class, 'mine'])->middleware('throttle:scholarship-chat');
     });
     Route::middleware('administrator')->group(function () {
+        Route::put('/alumni/{id}/admission', [AlumniAdmissionEditorController::class, 'update'])->whereNumber('id');
         Route::get('/alumni/{id}/progress-template', [AlumniProgressEditorController::class, 'template'])->whereNumber('id');
         Route::post('/alumni/{id}/college-progress', [AlumniProgressEditorController::class, 'save'])->whereNumber('id');
         Route::put('/alumni/{id}/college-progress/{progress}', [AlumniProgressEditorController::class, 'save'])->whereNumber(['id', 'progress']);

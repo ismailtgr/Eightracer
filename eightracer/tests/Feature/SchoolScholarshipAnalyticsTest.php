@@ -7,6 +7,7 @@ use App\Models\SchoolScholarshipObservation;
 use App\Services\School\SchoolScholarshipAnalytics;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Symfony\Component\Process\Process;
 use Tests\Concerns\PrdFixtures;
 use Tests\TestCase;
 
@@ -100,6 +101,26 @@ class SchoolScholarshipAnalyticsTest extends TestCase
         $this->getJson('/api/analitik-beasiswa/sekolah')->assertForbidden();
     }
 
+    public function test_verified_administrator_can_download_a_valid_analytics_pdf_when_renderer_is_installed(): void
+    {
+        $python = (string) config('b4.python_binary');
+        $probe = new Process([$python, '-c', 'import reportlab']);
+        $probe->setTimeout(10)->run();
+        if (! $probe->isSuccessful()) {
+            $this->markTestSkipped('Python dan ReportLab untuk ekspor PDF belum tersedia.');
+        }
+
+        $student = $this->student(null, ['tahun_lulus' => 2026]);
+        $this->admission($student);
+        $this->signIn($this->account('administrator'));
+
+        $response = $this->get('/api/analitik-beasiswa/sekolah/pdf?angkatan=2026');
+
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString('eightracer-analitik-beasiswa.pdf', $response->headers->get('Content-Disposition'));
+    }
+
     public function test_catalog_detail_exposes_the_existing_criteria_contract_and_pdf_failure_is_generic(): void
     {
         $b = BasisDataBeasiswa::create(['nama_beasiswa' => 'Program Sekolah', 'jenjang' => 'Kuliah',
@@ -161,5 +182,87 @@ class SchoolScholarshipAnalyticsTest extends TestCase
         $this->assertSame(1, $report['periods'][0]['count']);
         $this->assertCount(1, $report['financial']['ipk_trend']);
         $this->assertSame(0.0, (float) $report['financial']['ukt']['minimum']);
+    }
+
+    public function test_period_trends_are_sorted_chronologically_without_guessing_missing_periods(): void
+    {
+        foreach ([
+            ['Ganjil 2025/2026', 1],
+            ['Semester 10', 10],
+            ['Genap 2024/2025', 2],
+            ['Semester 2', 2],
+        ] as [$period, $semester]) {
+            $student = $this->student(null, ['tahun_lulus' => 2026]);
+            $admission = $this->admission($student);
+            \App\Models\AlumniProgress::create(['siswa_id' => $student->id, 'study_tracer_id' => $admission->id,
+                'tahun_lulus' => 2026, 'periode' => $period, 'semester' => $semester,
+                'is_current' => true, 'tanggal_update' => today()]);
+        }
+        $studentWithoutPeriod = $this->student(null, ['tahun_lulus' => 2026]);
+        $admissionWithoutPeriod = $this->admission($studentWithoutPeriod);
+        \App\Models\AlumniProgress::create(['siswa_id' => $studentWithoutPeriod->id,
+            'study_tracer_id' => $admissionWithoutPeriod->id, 'tahun_lulus' => 2026, 'periode' => null,
+            'semester' => null, 'is_current' => true, 'tanggal_update' => today()]);
+
+        $report = app(SchoolScholarshipAnalytics::class)->aggregate(Request::create('/api/analitik-beasiswa/sekolah'));
+
+        $this->assertSame(['Genap 2024/2025', 'Ganjil 2025/2026', 'Semester 2', 'Semester 10'],
+            array_column($report['periods'], 'label'));
+        $this->assertSame(array_column($report['periods'], 'label'),
+            array_column($report['financial']['ipk_trend'], 'label'));
+        $this->assertSame(5, $report['summary']['alumni']);
+        $this->assertCount(4, $report['periods']);
+    }
+
+    public function test_tuition_ranges_use_progress_for_each_matching_admission(): void
+    {
+        $student = $this->student(null, ['tahun_lulus' => 2026]);
+        $firstAdmission = $this->admission($student);
+        $secondAdmission = $this->admission($student);
+        $secondAdmission->update(['program_studi' => 'Kedokteran']);
+        foreach ([[$firstAdmission, 2000000, 3.4, today()->subDay()], [$secondAdmission, 4000000, 3.8, today()]] as [$admission, $ukt, $ipk, $updated]) {
+            \App\Models\AlumniProgress::create(['siswa_id' => $student->id, 'study_tracer_id' => $admission->id,
+                'tahun_lulus' => 2026, 'periode' => 'Semester 1', 'semester' => 1, 'is_current' => true,
+                'tanggal_update' => $updated, 'nominal_ukt' => $ukt, 'ipk_terkini' => $ipk]);
+        }
+
+        $report = app(SchoolScholarshipAnalytics::class)->aggregate(Request::create('/api/analitik-beasiswa/sekolah'));
+
+        $this->assertSame(1, $report['financial']['measured_alumni']);
+        $this->assertSame(3.8, $report['financial']['ipk']['mean']);
+        $this->assertCount(2, $report['financial']['ranges']);
+        $this->assertSame([2000000.0, 4000000.0], $report['financial']['ranges']->pluck('stats.minimum')->sort()->values()->all());
+        $this->assertSame([2000000.0, 4000000.0], $report['financial']['tuition_ranges']['by_university']->pluck('stats.minimum')->sort()->values()->all());
+    }
+
+    public function test_awards_across_admissions_and_periods_are_counted_once_per_alumnus(): void
+    {
+        $student = $this->student(null, ['tahun_lulus' => 2026]);
+        $firstAdmission = $this->admission($student);
+        $secondAdmission = $this->admission($student);
+        $scholarship = BasisDataBeasiswa::create(['nama_beasiswa' => 'Bantuan Pendidikan Uji', 'jenjang' => 'Kuliah', 'is_active' => true]);
+        $earlier = \App\Models\AlumniProgress::create(['siswa_id' => $student->id, 'study_tracer_id' => $firstAdmission->id,
+            'tahun_lulus' => 2026, 'periode' => 'Semester 1', 'semester' => 1, 'is_current' => true,
+            'tanggal_update' => today()->subDays(10), 'penerima_kipk' => true]);
+        \App\Models\AlumniProgressBeasiswa::create(['alumni_progress_id' => $earlier->id, 'beasiswa_id' => $scholarship->id,
+            'status_beasiswa' => 'diterima', 'periode' => 'Semester 1', 'beasiswa_snapshot' => ['nama_beasiswa' => $scholarship->nama_beasiswa]]);
+        \App\Models\AlumniProgress::create(['siswa_id' => $student->id, 'study_tracer_id' => $secondAdmission->id,
+            'tahun_lulus' => 2026, 'periode' => 'Semester 1', 'semester' => 1, 'is_current' => true,
+            'tanggal_update' => today(), 'penerima_kipk' => false]);
+
+        $service = app(SchoolScholarshipAnalytics::class);
+        $report = $service->aggregate(Request::create('/api/analitik-beasiswa/sekolah'));
+        $filtered = $service->aggregate(Request::create('/api/analitik-beasiswa/sekolah', 'GET', ['beasiswa_id' => (string) $scholarship->id]));
+
+        $this->assertSame(0, $report['summary']['kip']);
+        $this->assertSame(1, $report['summary']['scholarship_non_kip']);
+        $this->assertSame(1, $report['summary']['all_aid']);
+        $this->assertCount(1, $report['periods']);
+        $this->assertSame(1, $report['periods'][0]['count']);
+        $this->assertSame(1, $report['periods'][0]['kipk']);
+        $this->assertSame(1, $report['periods'][0]['scholarships'][0]['accepted']);
+        $this->assertSame(1, $filtered['summary']['alumni']);
+        $this->assertSame(1, $filtered['summary']['all_aid']);
+        $this->assertSame(1, $filtered['scholarships'][0]['count']);
     }
 }

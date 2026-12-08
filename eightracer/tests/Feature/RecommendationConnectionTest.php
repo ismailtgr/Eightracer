@@ -25,8 +25,7 @@ class RecommendationConnectionTest extends TestCase
     {
         config(['gemini.api_key' => 'test-key', 'cache.default' => 'array']);
         Http::preventStrayRequests();
-        $text = json_encode(['rekomendasi' => array_map(fn ($id) => ['beasiswa_id' => $id,
-            'alasan' => 'Periksa hasil kriteria yang tercatat.', 'persiapan' => ['Periksa ketentuan resmi.']], $ids)]);
+        $text = json_encode(['rekomendasi' => array_map(fn ($id) => ['beasiswa_id' => $id, 'fokus_kriteria' => []], $ids)]);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed',
             'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $text]]]]])]);
     }
@@ -91,8 +90,12 @@ class RecommendationConnectionTest extends TestCase
         $this->signIn($owner);
         // Student results now require an explicit personal request, independent of staff review.
         $this->getJson('/api/rekomendasi-beasiswa/saya')->assertOk()->assertJsonPath('state','not_started');
-        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk();
-        $this->getJson('/api/rekomendasi-beasiswa/saya')->assertOk()->assertJsonCount(1, 'data.kandidat')->assertJsonPath('data.kandidat.0.evaluasi.lengkap', false);
+        $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()
+            ->assertJsonPath('state', 'general_information')
+            ->assertJsonPath('data.status', 'general_information')
+            ->assertJsonCount(0, 'data.candidates')
+            ->assertJsonMissingPath('data.eligibility');
+        $this->getJson('/api/rekomendasi-beasiswa/saya')->assertOk()->assertJsonPath('state', 'not_started');
         $this->postJson('/api/siswa/'.$s->id.'/rekomendasi-beasiswa/generate')->assertForbidden();
     }
 

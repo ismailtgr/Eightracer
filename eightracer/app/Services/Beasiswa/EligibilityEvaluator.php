@@ -34,6 +34,7 @@ class EligibilityEvaluator
             $matched += $known && $pass ? $weight : 0;
             $checks[] = [
                 'kriteria' => $field, 'operator' => $operator, 'syarat' => $expected,
+                'nama_kriteria' => $criterion['nama_kriteria'] ?? $field,
                 'status' => ! $known ? 'belum_diketahui' : ($pass ? 'terpenuhi' : 'belum_terpenuhi'),
             ];
         }

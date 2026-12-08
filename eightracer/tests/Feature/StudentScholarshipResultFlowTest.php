@@ -43,6 +43,17 @@ class StudentScholarshipResultFlowTest extends TestCase {
   $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertOk()->assertJsonPath('data.kandidat.0.evaluasi.memenuhi',false);
   $this->assertDatabaseCount('student_scholarship_results',1);Http::assertNothingSent();
  }
+ public function test_saved_free_form_ai_copy_from_older_policy_is_not_returned():void {
+  [$u,$s]=$this->fixture();
+  DB::table('student_scholarship_results')->insert([
+   'siswa_id'=>$s->id,'source_fingerprint'=>hash('sha256','legacy-free-form-ai-copy'),
+   'requested_target'=>'SMA','result'=>json_encode(['automatic'=>true,'data'=>['kandidat'=>[['alasan'=>'Kamu pasti diterima.']]]]),
+   'generated_at'=>now()->toIso8601String(),
+  ]);
+  $this->getJson('/api/rekomendasi-beasiswa/saya')->assertOk()
+   ->assertJsonPath('state','needs_update')->assertJsonCount(0,'data.kandidat')
+   ->assertDontSee('Kamu pasti diterima');
+ }
  public function test_staff_and_alumni_cannot_generate_a_student_result():void {
   [$u,$s]=$this->fixture();$this->signIn($this->account('administrator'));
   $this->postJson('/api/rekomendasi-beasiswa/saya/generate')->assertForbidden();

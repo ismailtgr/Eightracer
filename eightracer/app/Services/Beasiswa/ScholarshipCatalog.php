@@ -34,7 +34,9 @@ class ScholarshipCatalog
             'status_program' => 'prohibited', 'status_pendaftaran' => 'prohibited', 'official_policy' => 'prohibited',
             'durasi' => 'nullable|numeric|gt:0|max:100', 'satuan_durasi' => 'required_with:durasi|nullable|in:tahun,semester,bulan', 'periode_apply' => 'nullable|string|max:255',
             'program_eligibilitas_id' => 'nullable|integer|exists:program_eligibilitas,id',
-            'kriteria' => 'required|array|min:1|max:30',
+            // Criteria may be absent when the provider's requirements are not verified yet.
+            // Empty criteria leave eligibility unknown; they must never be replaced by guesses.
+            'kriteria' => 'present|array|max:30',
             'kriteria.*.nama_kriteria' => 'required|string|max:255',
             'kriteria.*.tipe_kriteria' => ['required', Rule::in(EligibilityEvaluator::FIELDS)],
             'kriteria.*.operator' => 'required|in:=,!=,>=,<=,>,<',
@@ -120,8 +122,9 @@ class ScholarshipCatalog
             throw ValidationException::withMessages([$prefix.'tanggal_tutup' => 'Tanggal tutup harus sama atau setelah tanggal buka.']);
         }
 
+        $data['kriteria'] ??= [];
         try {
-            $data['kriteria'] = Criteria::validate($data['kriteria']);
+            $data['kriteria'] = $data['kriteria'] === [] ? [] : Criteria::validate($data['kriteria']);
         } catch (ValidationException $exception) {
             throw $this->prefixed($exception, $prefix);
         }

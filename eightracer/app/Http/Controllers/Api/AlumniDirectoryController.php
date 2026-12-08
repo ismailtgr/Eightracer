@@ -117,8 +117,11 @@ class AlumniDirectoryController extends Controller
             'kelas_terakhir' => $record->siswa?->riwayatKelas->sortByDesc('tanggal_mulai')->first()?->kelas?->nama_kelas
                 ?? $this->sourceClassroom($record),
             'strata_pendidikan' => $record->strata_pendidikan,
+            'jalur_masuk_raw' => $record->jalur_masuk,
             'sub_jalur_mandiri' => $record->sub_jalur_mandiri,
             'pilihan_ke' => $record->pilihan_ke, 'tahun_masuk_pt' => $record->tahun_masuk_pt,
+            'tanggal_masuk_pt' => $record->tanggal_masuk_pt?->toDateString(),
+            'is_pelamar_kipk' => (bool) $record->is_pelamar_kipk,
             'nilai_rapor_pendaftaran' => $record->nilai_rapor_pendaftaran, 'skor_utbk' => $record->skor_utbk,
             'progress' => $record->alumniProgress->filter(fn ($p) => (int) $p->siswa_id === (int) $record->siswa_id)->map(fn ($p) => [
                 'id' => $p->id, 'semester' => $p->semester, 'periode' => $p->periode,
@@ -136,6 +139,7 @@ class AlumniDirectoryController extends Controller
         ];
 
         $result['catalog_options'] = BasisDataBeasiswa::where('is_active', true)->orderBy('nama_beasiswa')->get(['id', 'nama_beasiswa']);
+        $result['university_options'] = PerguruanTinggi::orderBy('nama_pt')->get(['id', 'nama_pt', 'jenis_pt']);
 
         return response()->json(['data' => $result]);
     }

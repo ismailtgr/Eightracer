@@ -26,7 +26,7 @@ class GenerateWorkflowTest extends TestCase
 
     private function explanations(array $candidates): array
     {
-        $out=[];foreach($candidates as $candidate)$out[$candidate['beasiswa_id']]=['alasan'=>'Mengikuti pemeriksaan kriteria BE.','persiapan'=>['Periksa dokumen resmi.']];
+        $out=[];foreach($candidates as $candidate)$out[$candidate['beasiswa_id']]=['alasan'=>'Data yang tersedia memenuhi kriteria yang tercatat. Ini bukan jaminan penerimaan beasiswa.','persiapan'=>['Periksa jadwal dan ketentuan terbaru pada sumber resmi penyelenggara.']];
         return $out;
     }
 

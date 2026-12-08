@@ -8,6 +8,7 @@ use App\Models\StudyTracer;
 use App\Services\School\AlumniService;
 use App\Services\School\AlumniAdmissionPath;
 use App\Services\School\AlumniTimeline;
+use App\Services\School\LocalExampleRecords;
 use App\Services\School\SchoolRecordWriter;
 use Illuminate\Http\Request;
 
@@ -19,7 +20,8 @@ class StudyTracerController extends Controller
         $r->validate(['page' => 'sometimes|integer|min:1', 'include_filters' => 'sometimes|boolean']);
         $q = StudyTracer::with(['siswa', 'perguruanTinggi']);
         if ($public) {
-            $q->with('prestasi')->where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima');
+            $q->with('prestasi')->where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima')
+                ->whereHas('siswa', fn ($s) => LocalExampleRecords::exclude($s));
         }
         if ($r->filled('search')) {
             $term = $r->input('search');
@@ -115,7 +117,10 @@ class StudyTracerController extends Controller
             ...$service->admission($t), 'latest_progress' => $t->alumniProgress->first() ? $service->progress($t->alumniProgress->first()) : null,
         ])->toArray();
         if ($r->boolean('include_filters')) {
-            $visible = StudyTracer::where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima')->with(['siswa:id,tahun_lulus,catatan', 'perguruanTinggi:id,nama_pt'])->get(['id','siswa_id','perguruan_tinggi_id','program_studi','jalur_masuk','strata_pendidikan']);
+            $visible = StudyTracer::where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima')
+                ->whereHas('siswa', fn ($query) => LocalExampleRecords::exclude($query))
+                ->with(['siswa:id,tahun_lulus,catatan', 'perguruanTinggi:id,nama_pt'])
+                ->get(['id','siswa_id','perguruan_tinggi_id','program_studi','jalur_masuk','strata_pendidikan']);
             $result['filters'] = [
                 'cohorts' => $visible->pluck('siswa.tahun_lulus')->filter()->unique()->sort()->map(fn ($v) => (string) $v)->values(),
                 'universities' => $visible->filter(fn ($t) => $t->perguruanTinggi)->map(fn ($t) => ['value' => (string) $t->perguruan_tinggi_id, 'label' => $t->perguruanTinggi->nama_pt])->unique('value')->sortBy('label')->values(),

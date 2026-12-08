@@ -81,7 +81,7 @@ class ScholarshipMachineLearningApiTest extends TestCase
             $input = json_decode($request['input'], true);
             $this->assertStringNotContainsString('PRIVATE_', $request['input']);
             $this->assertStringNotContainsString('pemeringkatan_ml', $request['input']);
-            $text = json_encode(['rekomendasi' => array_map(fn ($c) => ['beasiswa_id' => $c['beasiswa_id'], 'alasan' => 'Kriteria mengikuti katalog.', 'persiapan' => ['Periksa persyaratan resmi.']], $input)]);
+            $text = json_encode(['rekomendasi' => array_map(fn ($c) => ['beasiswa_id' => $c['beasiswa_id'], 'fokus_kriteria' => []], $input)]);
 
             return Http::response(['status' => 'completed', 'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $text]]]]]);
         }]);
@@ -141,8 +141,7 @@ class ScholarshipMachineLearningApiTest extends TestCase
         Http::fake(['generativelanguage.googleapis.com/*' => function ($request) {
             $input = json_decode($request['input'], true);
             $text = json_encode(['rekomendasi' => array_map(fn ($c) => [
-                'beasiswa_id' => $c['beasiswa_id'], 'alasan' => 'Kriteria katalog.',
-                'persiapan' => ['Periksa syarat resmi.'],
+                'beasiswa_id' => $c['beasiswa_id'], 'fokus_kriteria' => [],
             ], $input)]);
             return Http::response(['status' => 'completed', 'steps' => [[
                 'type' => 'model_output', 'content' => [['type' => 'text', 'text' => $text]],

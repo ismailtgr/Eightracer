@@ -14,6 +14,23 @@ $nodeBinary = (Get-Command node.exe -ErrorAction Stop).Source
 New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
 
 function Test-LocalPort([int]$Port) {
+    # Prefer the OS listener table over a TCP connect probe. A probe can report
+    # false negatives under restricted/firewalled loopback conditions even
+    # though a server already owns the port, causing a duplicate launch.
+    try {
+        $listeners = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction Stop
+        if ($listeners) { return $true }
+    } catch { }
+
+    # Fallback for systems where Get-NetTCPConnection is unavailable.
+    try {
+        $portPattern = [regex]::Escape([string]$Port)
+        $listeners = netstat.exe -ano -p tcp 2>$null | Where-Object {
+            $_ -match "^\s*TCP\s+\S+:$portPattern\s+\S+\s+LISTENING\s+"
+        }
+        if ($listeners) { return $true }
+    } catch { }
+
     $client = New-Object Net.Sockets.TcpClient
     try {
         $attempt = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
@@ -53,10 +70,23 @@ if (-not (Test-LocalPort 8000)) { throw "BE belum berjalan. Periksa log di $stat
 if (-not (Test-LocalPort 3000)) { throw "FE belum berjalan. Periksa log di $stateRoot" }
 
 try {
-    $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8000/api/faq' -Headers @{Accept='application/json'} -TimeoutSec 15
-    $null = $response.Content | ConvertFrom-Json
-    Write-Host "BE FAQ: HTTP $($response.StatusCode), JSON valid."
-} catch { Write-Warning 'Port BE aktif, tetapi pemeriksaan FAQ belum berhasil. Jangan anggap login sudah teruji.' }
+    # Use a direct loopback client instead of Invoke-WebRequest: Windows PowerShell
+    # 5.1 has no -NoProxy switch and may send local requests through the system proxy.
+    Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+    $handler = New-Object -TypeName System.Net.Http.HttpClientHandler
+    $handler.UseProxy = $false
+    $http = New-Object -TypeName System.Net.Http.HttpClient -ArgumentList (,$handler)
+    $http.Timeout = [TimeSpan]::FromSeconds(15)
+    $response = $http.GetAsync('http://127.0.0.1:8000/api/faq').GetAwaiter().GetResult()
+    $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if (-not $response.IsSuccessStatusCode) { throw "FAQ mengembalikan HTTP $([int]$response.StatusCode)." }
+    $null = $body | ConvertFrom-Json
+    Write-Host "BE FAQ: HTTP $([int]$response.StatusCode), JSON valid."
+} catch { Write-Warning "Port BE aktif, tetapi FAQ tidak merespons langsung: $($_.Exception.Message). Periksa log di $stateRoot." }
+finally {
+    if ($http) { $http.Dispose() }
+    if ($handler) { $handler.Dispose() }
+}
 
 Write-Host ''
 Write-Host 'Buka FE: http://127.0.0.1:3000/login'

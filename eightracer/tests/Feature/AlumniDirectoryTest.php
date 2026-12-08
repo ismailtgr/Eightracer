@@ -39,6 +39,7 @@ class AlumniDirectoryTest extends TestCase
         $this->classroom($student);
         $this->signIn($this->account('administrator'));
         $response = $this->getJson('/api/b4/alumni/'.$record->id)->assertOk()->assertJsonPath('data.id', $record->id)
+            ->assertJsonPath('data.jalur_masuk_raw', 'Mandiri')
             ->assertJsonPath('data.nama_lengkap', 'Murid Uji')->assertJsonPath('data.nilai_rapor_pendaftaran', null)
             ->assertJsonPath('data.skor_utbk', null)->assertJsonPath('data.tahun_masuk_pt', null)
             ->assertJsonPath('data.status_terakhir', null)->assertJsonCount(0, 'data.progress')

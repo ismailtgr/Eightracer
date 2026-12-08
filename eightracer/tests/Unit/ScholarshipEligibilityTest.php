@@ -19,6 +19,15 @@ class ScholarshipEligibilityTest extends TestCase
         $this->assertFalse($evaluator->evaluate([], [])['memenuhi']);
     }
 
+    public function test_no_recorded_criteria_remains_unknown_and_is_not_a_match(): void
+    {
+        $result = (new EligibilityEvaluator)->evaluate(['nilai_tka' => 99], []);
+        $this->assertSame(0, $result['skor']);
+        $this->assertFalse($result['lengkap']);
+        $this->assertFalse($result['memenuhi']);
+        $this->assertSame([], $result['checklist']);
+    }
+
     public function test_weighted_score_does_not_override_a_failed_requirement(): void
     {
         $result = (new EligibilityEvaluator)->evaluate(['nilai_tka' => 90, 'penghasilan_orang_tua' => 5000000], [

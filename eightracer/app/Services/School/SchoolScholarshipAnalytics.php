@@ -53,6 +53,20 @@ class SchoolScholarshipAnalytics
             'mean' => $known->isEmpty() ? null : round($known->avg(), 2)];
     }
 
+    private function periodOrder(string $period): array
+    {
+        $label = mb_strtolower(trim($period));
+        if (preg_match('/\b(20\d{2})(?:\s*\/\s*(?:20)?\d{2})?\b/u', $label, $year)) {
+            $term = str_contains($label, 'genap') ? 1 : (str_contains($label, 'ganjil') ? 0 : 2);
+            return [0, (int) $year[1], $term, $label];
+        }
+        if (preg_match('/\bsemester\s*(\d+)\b/u', $label, $semester)) {
+            return [1, (int) $semester[1], 0, $label];
+        }
+
+        return [2, 0, 0, $label];
+    }
+
     public function aggregate(Request $request): array
     {
         $input = $request->validate([
@@ -121,8 +135,10 @@ class SchoolScholarshipAnalytics
         foreach ($sources as $source) {
             if ($name = self::sourceProgram($source)) $members[$this->key($name)][$source->siswa_id] = true;
         }
-        foreach ($current as $p) {
-            if ($p->penerima_kipk === true) $members['kip'][$p->siswa_id] = true;
+        // KIP status follows the latest student-wide progress row, while a confirmed award is
+        // historical evidence and stays counted even if another admission has a newer row.
+        foreach ($current as $p) if ($p->penerima_kipk === true) $members['kip'][$p->siswa_id] = true;
+        foreach ($history as $p) {
             foreach ($p->alumniProgressBeasiswa as $award) if ($award->status_beasiswa === 'diterima') {
                 if ($name = $award->beasiswa_snapshot['nama_beasiswa'] ?? $award->beasiswa?->nama_beasiswa) $members[$this->key($name)][$p->siswa_id] = true;
             }
@@ -130,7 +146,7 @@ class SchoolScholarshipAnalytics
         if (isset($filter['beasiswa'])) {
             $ids = array_keys($members[$filter['beasiswa']] ?? []);
             if ($catalogFilter) {
-                $ids = $current->filter(fn ($p) => $p->alumniProgressBeasiswa->contains(fn ($award) => $award->status_beasiswa === 'diterima' && (int) $award->beasiswa_id === (int) $catalogFilter))->pluck('siswa_id')->all();
+                $ids = $history->filter(fn ($p) => $p->alumniProgressBeasiswa->contains(fn ($award) => $award->status_beasiswa === 'diterima' && (int) $award->beasiswa_id === (int) $catalogFilter))->pluck('siswa_id')->unique()->all();
                 if ($catalogs->filter(fn ($item) => $this->key($item->nama_beasiswa) === $filter['beasiswa'])->count() === 1) {
                     $ids = array_unique([...$ids, ...$sources->filter(fn ($source) => ($name = self::sourceProgram($source)) && $this->key($name) === $filter['beasiswa'])->pluck('siswa_id')->all()]);
                 }
@@ -153,19 +169,23 @@ class SchoolScholarshipAnalytics
         usort($distribution, fn ($a, $b) => ($b['count'] <=> $a['count']) ?: strcmp($a['label'], $b['label']));
         $cohorts = $students->groupBy('tahun_lulus')->map(fn ($g, $year) => ['label' => (string) $year,
             'count' => count(array_intersect_key($kipIds, array_fill_keys($g->pluck('id')->all(), true)))])->sortBy('label')->values();
+        // UKT is tied to an admission, so keep the latest current row for each admission here.
+        // The student-wide $current collection is still used for one-per-alumnus summary metrics.
+        $admissionProgress = $history->unique('study_tracer_id');
         $ranges = $admissions->groupBy(fn ($t) => json_encode([$t->perguruan_tinggi_id, $t->program_studi]))
-            ->map(function ($g) use ($current) {
-                $values = $current->whereIn('study_tracer_id', $g->pluck('id'));
+            ->map(function ($g) use ($admissionProgress) {
+                $values = $admissionProgress->whereIn('study_tracer_id', $g->pluck('id'))
+                    ->sortByDesc('tanggal_update')->unique('siswa_id');
                 $count = $g->unique('siswa_id')->count();
                 return ['university' => $g->first()->perguruanTinggi?->nama_pt ?? '-', 'program' => $g->first()->program_studi ?? '-',
                     'count' => $count, 'stats' => $this->stats($values->pluck('nominal_ukt'), $count)];
             })->sortBy(fn ($row) => $row['university'].' '.$row['program'])->values();
-        $tuition = app(TuitionRanges::class)->aggregate($admissions, $current);
+        $tuition = app(TuitionRanges::class)->aggregate($admissions, $admissionProgress);
         $datedHistory = $history->filter(fn ($p) => is_string($p->periode) && trim($p->periode) !== '');
         $periods = $datedHistory->groupBy('periode')->map(function ($group, $period) use ($filter) {
             $rows = $group->unique('siswa_id');
             $programs = [];
-            foreach ($rows as $p) foreach ($p->alumniProgressBeasiswa as $award) {
+            foreach ($group as $p) foreach ($p->alumniProgressBeasiswa as $award) {
                 $name = $award->beasiswa_snapshot['nama_beasiswa'] ?? $award->beasiswa?->nama_beasiswa;
                 if (! $name || (isset($filter['beasiswa']) && $this->key($name) !== $filter['beasiswa'])) continue;
                 $programs[$name][$award->status_beasiswa][$p->siswa_id] = true;
@@ -174,8 +194,13 @@ class SchoolScholarshipAnalytics
             foreach ($programs as $name => $states) $scholarships[] = ['label' => $name,
                 'count' => count(($states['diterima'] ?? []) + ($states['proses'] ?? []) + ($states['ditolak'] ?? [])),
                 'processing' => count($states['proses'] ?? []), 'accepted' => count($states['diterima'] ?? []), 'rejected' => count($states['ditolak'] ?? [])];
-            return ['label' => (string) $period, 'count' => $rows->count(), 'kipk' => $rows->where('penerima_kipk', true)->count(), 'scholarships' => $scholarships];
-        })->sortBy('label')->values();
+            return ['label' => (string) $period, 'count' => $rows->count(),
+                'kipk' => $group->where('penerima_kipk', true)->unique('siswa_id')->count(), 'scholarships' => $scholarships];
+        })->values()->all();
+        usort($periods, fn ($a, $b) => $this->periodOrder($a['label']) <=> $this->periodOrder($b['label']));
+        $ipkTrend = $datedHistory->groupBy('periode')->map(fn ($g, $period) => ['label' => (string) $period,
+            'stats' => $this->stats($g->unique('siswa_id')->pluck('ipk_terkini'), $g->unique('siswa_id')->count())])->values()->all();
+        usort($ipkTrend, fn ($a, $b) => $this->periodOrder($a['label']) <=> $this->periodOrder($b['label']));
         $notes = [
             'KIP/KIP-K dan beasiswa memakai catatan sekolah per alumni unik; V pada kolom KIPK dibaca sebagai tanda centang. Ini bukan verifikasi keputusan penyelenggara.',
             'Total alumni adalah profil lulusan yang terdata. Satu alumni dapat memiliki beberapa penerimaan PT. Catatan tanpa identitas cocok tidak dimasukkan ke jumlah alumni.',
@@ -197,8 +222,7 @@ class SchoolScholarshipAnalytics
                 'ipk_distribution' => collect([[0, 2.5, '< 2,50'], [2.5, 3, '2,50–2,99'], [3, 3.5, '3,00–3,49'], [3.5, 4.01, '3,50–4,00']])->map(fn ($bin) => [
                     'label' => $bin[2], 'count' => $current->filter(fn ($p) => $p->ipk_terkini !== null && (float) $p->ipk_terkini >= $bin[0] && (float) $p->ipk_terkini < $bin[1])->count(),
                 ])->values(),
-                'ipk_trend' => $datedHistory->groupBy('periode')->map(fn ($g, $period) => ['label' => (string) $period,
-                    'stats' => $this->stats($g->unique('siswa_id')->pluck('ipk_terkini'), $g->unique('siswa_id')->count())])->sortBy('label')->values()],
+                'ipk_trend' => $ipkTrend],
             'periods' => $periods, 'notes' => $notes];
     }
 }

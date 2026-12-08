@@ -72,6 +72,31 @@ class ScholarshipApiContractTest extends TestCase
         $this->getJson('/api/beasiswa/999999')->assertNotFound();
     }
 
+    public function test_catalog_can_save_verified_program_facts_without_inventing_unknown_period_or_criteria(): void
+    {
+        $this->signIn($this->account('administrator'));
+        $id = $this->postJson('/api/beasiswa', [
+            'nama_beasiswa' => 'UJI Informasi Umum', 'jenjang' => 'SMA', 'is_active' => true,
+            'durasi' => null, 'satuan_durasi' => null, 'periode_apply' => null,
+            'kriteria' => [],
+        ])->assertCreated()->json('data.id');
+
+        $this->assertDatabaseHas('basis_data_beasiswa', [
+            'id' => $id, 'nama_beasiswa' => 'UJI Informasi Umum', 'durasi' => null,
+            'satuan_durasi' => null, 'periode_apply' => null, 'is_active' => true,
+        ]);
+        $this->assertDatabaseCount('kriteria_kelayakan_beasiswa', 0);
+        $this->getJson('/api/beasiswa/'.$id)->assertOk()->assertJsonCount(0, 'data.kriteria');
+
+        $this->putJson('/api/beasiswa/'.$id, [
+            'nama_beasiswa' => 'UJI Informasi Umum Diperbarui', 'jenjang' => 'Kuliah', 'is_active' => true,
+            'durasi' => null, 'satuan_durasi' => null, 'periode_apply' => null,
+            'kriteria' => [],
+        ])->assertOk()->assertJsonCount(0, 'data.kriteria');
+        $this->assertDatabaseCount('basis_data_beasiswa', 1);
+        $this->assertDatabaseCount('kriteria_kelayakan_beasiswa', 0);
+    }
+
     public function test_student_cannot_read_or_mutate_staff_catalog(): void
     {
         $scholarship = BasisDataBeasiswa::create(['nama_beasiswa' => 'UJI Privat', 'jenjang' => 'SMA', 'is_active' => true]);

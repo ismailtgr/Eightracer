@@ -7,7 +7,7 @@ use App\Models\SchoolScholarshipObservation;
 use App\Services\School\LocalExampleRecords;
 use App\Services\School\SchoolScholarshipAnalytics;
 class StudentScholarshipCatalog {
- public function program(BasisDataBeasiswa $program, bool $detail=false, bool $localPreview=false):array {
+ public function program(BasisDataBeasiswa $program, bool $detail=false, bool $localPreview=false, bool $staffView=false):array {
   $url=$program->link_pendaftaran;
   $parts=is_string($url)?parse_url($url):false;
   if(!$parts||!in_array($parts['scheme']??'', ['http','https'],true)||isset($parts['user'])||isset($parts['pass']))$url=null;
@@ -18,7 +18,7 @@ class StudentScholarshipCatalog {
    'durationUnit'=>$program->satuan_durasi,'registrationUrl'=>$url];
   if($detail) {
    $data['criteria']=$program->kriteriaKelayakanBeasiswa->map(fn($c)=>['name'=>$c->nama_kriteria,'operator'=>$c->operator,'required'=>$c->nilai_kriteria])->values()->all();
-   $data['recipients']=$this->recipients($program,$localPreview);
+   $data['recipients']=$this->recipients($program,$localPreview,$staffView);
   }
   return $data;
  }
@@ -26,14 +26,15 @@ class StudentScholarshipCatalog {
   $token=preg_replace('/[\s\/-]+/u','',mb_strtoupper(trim($name)));
   return in_array($token,['KIP','KIPK','KIPKIPK'],true)?'kip':mb_strtolower(trim(preg_replace('/\s+/u',' ',$name)));
  }
- private function recipients(BasisDataBeasiswa $program,bool $localPreview):array {
-  $admissions=StudyTracer::where('status_penerimaan','diterima')->when(!$localPreview,fn($q)=>$q->where('izinkan_tampil_di_buku',true))
+ private function recipients(BasisDataBeasiswa $program,bool $localPreview,bool $staffView):array {
+  $includeSchoolRecords=$localPreview||$staffView;
+  $admissions=StudyTracer::where('status_penerimaan','diterima')->when(!$includeSchoolRecords,fn($q)=>$q->where('izinkan_tampil_di_buku',true))
    ->whereHas('siswa',fn($q)=>LocalExampleRecords::exclude($q))
    ->with(['siswa:id,nama_lengkap,tahun_lulus','perguruanTinggi:id,nama_pt'])
    ->select(['id','siswa_id','perguruan_tinggi_id','program_studi'])->limit(5001)->get()->keyBy('id');
   if($admissions->count()>5000)return ['data'=>[],'total'=>0];
   $key=$this->key($program->nama_beasiswa);$status=[];
-  $progress=AlumniProgress::whereIn('study_tracer_id',$admissions->keys())->where('is_current',true)->when(!$localPreview,fn($q)=>$q->where('is_published',true))
+  $progress=AlumniProgress::whereIn('study_tracer_id',$admissions->keys())->where('is_current',true)->when(!$includeSchoolRecords,fn($q)=>$q->where('is_published',true))
    ->with(['alumniProgressBeasiswa'=>fn($q)=>$q->orderByDesc('id')])->orderByRaw('tanggal_update DESC NULLS LAST')->orderByDesc('id')->get();
   foreach($progress as $p) {
    $admission=$admissions->get($p->study_tracer_id);if(!$admission||(int)$p->siswa_id!==(int)$admission->siswa_id||isset($status[$admission->id]))continue;

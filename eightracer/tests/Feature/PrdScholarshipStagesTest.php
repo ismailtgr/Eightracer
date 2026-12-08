@@ -26,7 +26,7 @@ class PrdScholarshipStagesTest extends TestCase
     {
         config(['gemini.api_key' => 'synthetic-test-key']);
         Http::preventStrayRequests();
-        $text = json_encode(['rekomendasi' => [['beasiswa_id' => $id, 'alasan' => 'Evaluasi sesuai katalog.', 'persiapan' => ['Periksa persyaratan resmi.']]]]);
+        $text = json_encode(['rekomendasi' => [['beasiswa_id' => $id, 'fokus_kriteria' => []]]]);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
             'status' => 'completed', 'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $text]]]],
         ])]);

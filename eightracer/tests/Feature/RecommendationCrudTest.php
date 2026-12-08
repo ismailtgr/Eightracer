@@ -29,8 +29,7 @@ class RecommendationCrudTest extends TestCase
         }
         config(['gemini.api_key' => 'test-key', 'cache.default' => 'array']);
         Http::preventStrayRequests();
-        $answer = json_encode(['rekomendasi' => array_map(fn ($id) => ['beasiswa_id' => $id,
-            'alasan' => 'Memenuhi kriteria tercatat.', 'persiapan' => ['Periksa jadwal resmi.']], $ids)]);
+        $answer = json_encode(['rekomendasi' => array_map(fn ($id) => ['beasiswa_id' => $id, 'fokus_kriteria' => []], $ids)]);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['status' => 'completed',
             'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $answer]]]]])]);
         $draft = $this->postJson('/api/siswa/'.$student->id.'/rekomendasi-beasiswa/generate', ['target_jenjang' => 'SMA'])
