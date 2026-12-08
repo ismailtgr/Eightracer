@@ -5,10 +5,13 @@ use App\Http\Controllers\Api\AlumniDirectoryController;
 use App\Http\Controllers\Api\AlumniProgressController;
 use App\Http\Controllers\Api\AlumniProgressEditorController;
 use App\Http\Controllers\Api\ScholarshipSourceController;
+use App\Http\Controllers\Api\StudyTracerController;
 use App\Http\Middleware\RequireStudent;
 use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(function () {
     Route::middleware(RequireStudent::class)->group(function () {
+        Route::get('/jejak-alumni', [StudyTracerController::class, 'studentIndex']);
+        Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'studentShow'])->whereNumber('id');
         Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
         Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
     });
