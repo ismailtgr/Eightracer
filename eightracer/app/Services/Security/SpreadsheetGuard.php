@@ -11,7 +11,7 @@ class SpreadsheetGuard
 {
     public function __construct(private ClamAvScanner $scanner) {}
 
-    public function inspect(UploadedFile $file, int $sheetLimit = 10): void
+    public function inspect(UploadedFile $file): void
     {
         // Current import contract uses named worksheets. CSV/XLS are intentionally closed.
         if (strtolower($file->getClientOriginalExtension()) !== 'xlsx' || $file->getSize() > config('security.upload_bytes')) {
@@ -27,9 +27,6 @@ class SpreadsheetGuard
                 $this->reject();
             }
             $total = 0;
-            $rows = 0;
-            $cells = 0;
-            $sheets = 0;
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $stat = $zip->statIndex($i);
                 $name = $stat['name'];
@@ -49,22 +46,13 @@ class SpreadsheetGuard
                 $reader->XML($xml, null, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
                 $reader->setParserProperty(\XMLReader::SUBST_ENTITIES, false);
                 $worksheet = preg_match('#^xl/worksheets/[^/]+\.xml$#', $name);
-                if ($worksheet && ++$sheets > min(50, max(1, $sheetLimit))) {
-                    $this->reject();
-                }
                 $previousErrors = libxml_use_internal_errors(true);
                 try {
                     while ($reader->read()) {
                         if ($reader->nodeType === \XMLReader::ELEMENT) {
-                            if ($reader->localName === 'f' || ($reader->localName === 'Relationship' && $reader->getAttribute('TargetMode') === 'External')) {
-                                $this->reject();
-                            }
-                            if ($worksheet && $reader->localName === 'row' && ++$rows > config('security.import_max_rows') + 100) {
-                                $this->reject();
-                            }
                             if ($worksheet && $reader->localName === 'c') {
                                 $ref = $reader->getAttribute('r');
-                                if (++$cells > 50000 || ! is_string($ref) || ! $this->boundedReference($ref)) {
+                                if (! is_string($ref) || ! $this->boundedReference($ref)) {
                                     $this->reject();
                                 }
                             }
@@ -96,12 +84,12 @@ class SpreadsheetGuard
 
     private function reject(): never
     {
-        throw ValidationException::withMessages(['file' => 'Gunakan template XLSX tanpa formula, macro, tautan eksternal, atau isi aktif; maksimal 5 MB dan 2.000 baris data.']);
+        throw ValidationException::withMessages(['file' => 'Gunakan template XLSX tanpa macro atau isi aktif; maksimal 5 MB.']);
     }
 
     private function boundedReference(string $ref): bool
     {
-        if (! preg_match('/^([A-Z]{1,2})([1-9][0-9]{0,3})$/D', $ref, $matches)) {
+        if (! preg_match('/^([A-Z]{1,2})([1-9][0-9]*)$/D', $ref, $matches)) {
             return false;
         }
         $column = 0;
@@ -109,6 +97,6 @@ class SpreadsheetGuard
             $column = $column * 26 + ord($char) - 64;
         }
 
-        return $column <= 52 && (int) $matches[2] <= config('security.import_max_rows') + 100;
+        return $column <= 52;
     }
 }

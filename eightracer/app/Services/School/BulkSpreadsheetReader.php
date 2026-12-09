@@ -25,7 +25,7 @@ class BulkSpreadsheetReader
         }
         $ext = strtolower($file->getClientOriginalExtension());
         if ($ext === 'xlsx') {
-            app(SpreadsheetGuard::class)->inspect($file, config('b4.import_sheets', 50));
+            app(SpreadsheetGuard::class)->inspect($file);
             $sheets = $this->xlsx($file->getRealPath());
         } elseif ($ext === 'csv') {
             app(ClamAvScanner::class)->assertClean($file->getRealPath());
