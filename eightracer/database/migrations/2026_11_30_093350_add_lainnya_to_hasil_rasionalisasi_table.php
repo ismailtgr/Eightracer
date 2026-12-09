@@ -44,13 +44,17 @@ return new class extends Migration
 
     /**
      * Ubah nullability program_studi_id sesuai driver database.
-     * MySQL pakai MODIFY, PostgreSQL (Supabase) pakai ALTER COLUMN.
+     * SQLite dan MySQL memakai driver masing-masing; PostgreSQL (Supabase)
+     * memakai ALTER COLUMN.
      */
     private function setProgramStudiIdNullable(bool $nullable): void
     {
         if (DB::getDriverName() === 'pgsql') {
             $action = $nullable ? 'DROP NOT NULL' : 'SET NOT NULL';
             DB::statement("ALTER TABLE hasil_rasionalisasi ALTER COLUMN program_studi_id {$action}");
+        } elseif (DB::getDriverName() === 'sqlite') {
+            Schema::table('hasil_rasionalisasi', fn (Blueprint $table) =>
+                $table->unsignedBigInteger('program_studi_id')->nullable($nullable)->change());
         } else {
             $null = $nullable ? 'NULL' : 'NOT NULL';
             DB::statement("ALTER TABLE hasil_rasionalisasi MODIFY program_studi_id BIGINT UNSIGNED {$null}");

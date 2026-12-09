@@ -37,10 +37,6 @@ class SchoolAccess
         if ($user->role === 'administrator') {
             return true;
         }
-        if ($user->role === 'guru' && $user->guru()->exists()) {
-            return true;
-        }
-
         if ($user->role !== 'guru' || ! $user->email_verified_at || ! self::schoolEmail((string) $user->email) || ! Schema::hasTable('school_staff_grants')) {
             return false;
         }

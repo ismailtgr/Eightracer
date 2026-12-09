@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\WaliKelasController;
 use App\Http\Controllers\Api\AlumniImportController;
 use App\Http\Controllers\Api\AsesmenImportController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SchoolAuthController;
 use App\Http\Controllers\Api\AlumniFormController;
 use App\Http\Controllers\Api\SiswaController;
 use App\Http\Controllers\Api\UserController;
@@ -37,12 +38,13 @@ use App\Http\Controllers\Api\AlumniController;
 use App\Http\Controllers\Api\AlumniStatistikController;
 use App\Http\Controllers\Api\RasionalisasiController;
 
-Route::post('/register',         [AuthController::class, 'register']);
-Route::post('/login',            [AuthController::class, 'login'])->name('login');
-Route::get('/auth/daftar-siswa', [AuthController::class, 'daftarSiswa']);
+Route::post('/register',         [SchoolAuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/register/verify', [SchoolAuthController::class, 'verifyRegistration'])->middleware('throttle:otp-verify');
+Route::post('/login',            [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+Route::get('/auth/daftar-siswa', [SchoolAuthController::class, 'daftarSiswa']);
 
 // Alias versi baru (path lama tetap dipertahankan agar frontend tidak rusak)
-Route::post('/v1/auth/login', [AuthController::class, 'login']);
+Route::post('/v1/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::get('/perguruan-tinggi', [PerguruanTinggiController::class, 'index']);
 Route::get('/alumni/statistik', [AlumniStatistikController::class, 'index']);
@@ -64,8 +66,8 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me', [AuthController::class, 'me']);
-    Route::get('/v1/auth/me', [AuthController::class, 'me']);
+    Route::get('/me', [AuthController::class, 'me'])->middleware('token.lifetime');
+    Route::get('/v1/auth/me', [AuthController::class, 'me'])->middleware('token.lifetime');
     Route::post('/v1/auth/logout', [AuthController::class, 'logout']);
 });
 
