@@ -36,7 +36,7 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string', 'min:8'],
             'role' => ['required', Rule::in(['administrator', 'admin', 'guru', 'siswa'])],
         ]);
 
@@ -87,11 +87,19 @@ class UserController extends Controller
         $validated = $request->validate([
             'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
             'role' => ['sometimes', Rule::in(['administrator', 'admin', 'guru', 'siswa'])],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8'],
+            'is_active' => ['sometimes', 'boolean'],
         ]);
 
         if (isset($validated['role'])) {
             $user->role = $validated['role'] === 'admin' ? 'administrator' : $validated['role'];
+        }
+
+        if (array_key_exists('is_active', $validated)) {
+            $user->is_active = (bool) $validated['is_active'];
+            if (! $user->is_active) {
+                $user->tokens()->delete();
+            }
         }
 
         $user->username = $validated['username'];
@@ -105,6 +113,45 @@ class UserController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Pengguna berhasil diperbarui.',
+            'data' => $user,
+        ], 200);
+    }
+
+    /**
+     * Menonaktifkan atau mengaktifkan kembali akun pengguna tanpa menghapus riwayat datanya (UC-18).
+     */
+    public function toggleStatus(Request $request, string|int $id): JsonResponse
+    {
+        $user = User::find($id);
+
+        if (! $user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pengguna tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($request->user() && (int) $request->user()->id === (int) $user->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Anda tidak dapat menonaktifkan akun Anda sendiri.',
+            ], 422);
+        }
+
+        $newStatus = $request->has('is_active')
+            ? $request->boolean('is_active')
+            : ! ($user->is_active ?? true);
+
+        $user->is_active = $newStatus;
+        $user->save();
+
+        if (! $newStatus) {
+            $user->tokens()->delete();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $newStatus ? 'Akun pengguna berhasil diaktifkan kembali.' : 'Akun pengguna berhasil dinonaktifkan.',
             'data' => $user,
         ], 200);
     }

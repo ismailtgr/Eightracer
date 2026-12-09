@@ -103,26 +103,28 @@ Route::middleware(['auth:sanctum', 'administrator'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| B2 — Khusus Administrator
+| B2 — Khusus Administrator (UC-15, UC-16, UC-17, UC-18)
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'b2.role:admin'])->group(function () {
-    Route::post('/v1/admin/import/excel', [ImportExcelController::class, 'importExcel']);
+    Route::apiResource('/v1/admin/siswa', SiswaAdminController::class);
+    Route::post('/v1/admin/siswa/{id}/foto', [SiswaAdminController::class, 'uploadFoto']);
+    Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
+    Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
     Route::apiResource('/v1/admin/users', UserController::class);
-    Route::put('/v1/admin/bobot', [BobotAdminController::class, 'updateBobot']);
-    Route::post('/v1/admin/engine/kalkulasi-eligibilitas', [EligibilitasEngineController::class, 'kalkulasiOtomatis']);
+    Route::match(['patch', 'post'], '/v1/admin/users/{id}/toggle-status', [UserController::class, 'toggleStatus']);
 });
 
 /*
 |--------------------------------------------------------------------------
-| B2 — Administrator & Guru BK
+| B2 — Administrator & Guru BK (UC-08, UC-09, UC-10, UC-11, UC-13, Verifikasi)
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'b2.role:admin,bk'])->group(function () {
-    Route::apiResource('/v1/admin/siswa', SiswaAdminController::class);
-    Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
-    Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
+    Route::post('/v1/admin/import/excel', [ImportExcelController::class, 'importExcel']);
     Route::get('/v1/admin/bobot', [BobotAdminController::class, 'getBobot']);
+    Route::put('/v1/admin/bobot', [BobotAdminController::class, 'updateBobot']);
+    Route::post('/v1/admin/engine/kalkulasi-eligibilitas', [EligibilitasEngineController::class, 'kalkulasiOtomatis']);
     Route::get('/v1/admin/ranking/{siswaId}/detail', [RankingController::class, 'getDetailSkorSiswa']);
     Route::get('/v1/admin/ranking/export/pdf', [LaporanEligibilitasController::class, 'exportPdf']);
     Route::get('/v1/admin/ranking/export/excel', [LaporanEligibilitasController::class, 'exportExcel']);

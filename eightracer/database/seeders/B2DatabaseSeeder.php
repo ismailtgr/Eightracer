@@ -61,8 +61,8 @@ class B2DatabaseSeeder extends Seeder
             [
                 'nisn' => '0061234567',
                 'nis' => '20241001',
-                'nama_lengkap' => 'Ahmad B2 Pratama',
-                'nama_panggilan' => 'Ahmad',
+                'nama_lengkap' => 'Akun Demo',
+                'nama_panggilan' => 'Demo',
                 'jenis_kelamin' => 'L',
                 'tempat_lahir' => 'Jakarta',
                 'tanggal_lahir' => '2006-05-15',

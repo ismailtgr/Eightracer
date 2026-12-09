@@ -67,8 +67,12 @@ class ImportExcelController extends Controller
             ], 422);
         }
 
-        // Optimasi: Hash password dihitung 1x di luar perulangan (menghindari CPU bottleneck Bcrypt)
-        $defaultPasswordHash = Hash::make('password123');
+        // Hitung tahun ajaran aktif berbasis kalender pendidikan Indonesia (Jul-Des: Y/Y+1, Jan-Jun: Y-1/Y)
+        $bulanSekarang = (int) date('n');
+        $tahunSekarang = (int) date('Y');
+        $tahunAjaranAktif = $bulanSekarang >= 7
+            ? "{$tahunSekarang}/" . ($tahunSekarang + 1)
+            : ($tahunSekarang - 1) . "/{$tahunSekarang}";
 
         // Optimasi: Pre-fetch mapel umum di luar loop
         $mapelUmum = null;
@@ -83,7 +87,8 @@ class ImportExcelController extends Controller
         $failedRows = [];
 
         foreach ($rows as $index => $row) {
-            $rowNum = $index;
+            // Baris 1 adalah header, sehingga baris data pertama ($index = 0) adalah baris ke-2 di Excel
+            $rowNum = $index + 2;
 
             $nisn = trim((string) ($row[$nisnCol] ?? ''));
             $nama = trim((string) ($row[$namaCol] ?? ''));
@@ -102,7 +107,7 @@ class ImportExcelController extends Controller
                     $headerMap,
                     $nisn,
                     $nama,
-                    $defaultPasswordHash,
+                    $tahunAjaranAktif,
                     $mapelUmum
                 ) {
                     $nis = isset($headerMap['nis']) ? trim((string) ($row[$headerMap['nis']] ?? '')) : '';
@@ -126,10 +131,11 @@ class ImportExcelController extends Controller
                     if ($existingSiswa && $existingSiswa->user) {
                         $user = $existingSiswa->user;
                     } else {
+                        // Password awal unik per siswa berbasis NISN (bukan statis 'password123')
                         $user = User::firstOrCreate(
                             ['username' => $nisn],
                             [
-                                'password' => $defaultPasswordHash,
+                                'password' => Hash::make($nisn),
                                 'role' => 'siswa',
                             ]
                         );
@@ -146,6 +152,18 @@ class ImportExcelController extends Controller
                         ]
                     );
 
+                    // Dukung kolom opsional 'semester' (1-6), default 5 bila tidak disertakan
+                    $semester = 5;
+                    if (isset($headerMap['semester'])) {
+                        $rawSem = trim((string) ($row[$headerMap['semester']] ?? ''));
+                        if (is_numeric($rawSem)) {
+                            $semInt = (int) $rawSem;
+                            if ($semInt >= 1 && $semInt <= 6) {
+                                $semester = $semInt;
+                            }
+                        }
+                    }
+
                     if (! empty($kelasNama)) {
                         $tingkat = 12;
                         if (preg_match('/(10|11|12|X|XI|XII)/i', $kelasNama, $m)) {
@@ -154,11 +172,11 @@ class ImportExcelController extends Controller
                         }
                         $kelas = Kelas::firstOrCreate(
                             ['nama_kelas' => $kelasNama],
-                            ['tingkat' => $tingkat, 'tahun_ajaran' => date('Y') . '/' . (date('Y') + 1)]
+                            ['tingkat' => $tingkat, 'tahun_ajaran' => $tahunAjaranAktif]
                         );
                         RiwayatKelas::updateOrCreate(
                             ['siswa_id' => $siswa->id, 'kelas_id' => $kelas->id],
-                            ['tanggal_mulai' => now()->toDateString(), 'keterangan' => 'Impor massal ' . date('Y')]
+                            ['tanggal_mulai' => now()->toDateString(), 'keterangan' => 'Impor massal ' . $tahunAjaranAktif]
                         );
                     }
 
@@ -169,7 +187,7 @@ class ImportExcelController extends Controller
                                 [
                                     'siswa_id' => $siswa->id,
                                     'mata_pelajaran_id' => $mapelUmum->id,
-                                    'semester' => 5,
+                                    'semester' => $semester,
                                 ],
                                 ['nilai_akhir' => (float) $rawRapor]
                             );
@@ -191,7 +209,7 @@ class ImportExcelController extends Controller
                             RekapPresensi::updateOrCreate(
                                 [
                                     'siswa_id' => $siswa->id,
-                                    'semester' => 5,
+                                    'semester' => $semester,
                                 ],
                                 [
                                     'persentase_kehadiran' => $persen,

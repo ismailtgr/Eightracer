@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Auth\SchoolAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -34,14 +35,16 @@ class AuthController extends Controller
         $identifier = trim((string) ($validated['username'] ?? $validated['email'] ?? $validated['nisn']));
         $password = $validated['password'];
 
+        $siswaHasEmail = Schema::hasColumn('siswa', 'email');
+
         // Cari user berdasarkan username, atau fallback ke NISN/NIS/Nama/Email siswa / NIP guru
         $user = User::with(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas'])
             ->where('username', $identifier)
             ->orWhere('email', mb_strtolower($identifier))
-            ->orWhereHas('siswa', function ($q) use ($identifier) {
+            ->orWhereHas('siswa', function ($q) use ($identifier, $siswaHasEmail) {
                 $q->where('nisn', $identifier)
                   ->orWhere('nis', $identifier)
-                  ->orWhere('email', $identifier)
+                  ->when($siswaHasEmail, fn ($sub) => $sub->orWhere('email', $identifier))
                   ->orWhere('nama_lengkap', $identifier)
                   ->orWhere('nama_panggilan', $identifier)
                   ->orWhere('nama_lengkap', 'like', "%{$identifier}%");
@@ -62,6 +65,17 @@ class AuthController extends Controller
             ]);
         }
         abort_unless(SchoolAccess::canAuthenticate($user), 403, 'Akun belum aktif. Hubungi admin sekolah.');
+
+        if (($user->is_active ?? true) === false) {
+            return response()->json([
+                'success' => false,
+                'status'  => 'error',
+                'message' => 'Akun Anda sedang dinonaktifkan oleh Administrator.',
+            ], 403);
+        }
+
+        // Hapus token lama agar 1 sesi = 1 token
+        $user->tokens()->delete();
 
         $jamBerlaku = $user->role === 'siswa' && ! SchoolAccess::isStaff($user) ? 168 : 72;
         $expiresAt = now()->addHours($jamBerlaku);

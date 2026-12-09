@@ -59,12 +59,23 @@ class EligibilitasEngineController extends Controller
 
             $bobot = Cache::get('konfigurasi_bobot_eligibilitas', self::DEFAULT_BOBOT);
 
-            $wRapor = ($bobot['bobot_rapor'] ?? 40.0) / 100;
-            $wTka = ($bobot['bobot_tka'] ?? 20.0) / 100;
-            $wPrestasi = ($bobot['bobot_prestasi'] ?? 15.0) / 100;
-            $wPresensi = ($bobot['bobot_presensi'] ?? 10.0) / 100;
-            $wKarakter = ($bobot['bobot_karakter'] ?? 10.0) / 100;
-            $wOrganisasi = ($bobot['bobot_organisasi'] ?? 5.0) / 100;
+            $rawRapor = (float) ($bobot['bobot_rapor'] ?? 40.0);
+            $rawTka = (float) ($bobot['bobot_tka'] ?? 20.0);
+            $rawPrestasi = (float) ($bobot['bobot_prestasi'] ?? 15.0);
+            $rawPresensi = (float) ($bobot['bobot_presensi'] ?? 10.0);
+            $rawKarakter = (float) ($bobot['bobot_karakter'] ?? 10.0);
+            $rawOrganisasi = (float) ($bobot['bobot_organisasi'] ?? 5.0);
+
+            // Pengaman skala bobot: jika tersimpan dalam skala 1.0 (desimal), jangan dibagi 100 lagi
+            $totalBobotRaw = $rawRapor + $rawTka + $rawPrestasi + $rawPresensi + $rawKarakter + $rawOrganisasi;
+            $pembagiBobot = ($totalBobotRaw > 0.0 && $totalBobotRaw <= 1.01) ? 1.0 : 100.0;
+
+            $wRapor = $rawRapor / $pembagiBobot;
+            $wTka = $rawTka / $pembagiBobot;
+            $wPrestasi = $rawPrestasi / $pembagiBobot;
+            $wPresensi = $rawPresensi / $pembagiBobot;
+            $wKarakter = $rawKarakter / $pembagiBobot;
+            $wOrganisasi = $rawOrganisasi / $pembagiBobot;
 
             $siswaQuery = Siswa::with([
                 'nilaiRapor',

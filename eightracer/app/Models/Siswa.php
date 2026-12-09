@@ -13,6 +13,10 @@ class Siswa extends Model
 {
     protected $table = 'siswa';
 
+    protected $appends = [
+        'foto_profil_url',
+    ];
+
     protected $fillable = ['registration_email', 'tanggal_masuk_sekolah', 'tanggal_lulus', 'tahun_lulus',
         'user_id',
         'nisn',
