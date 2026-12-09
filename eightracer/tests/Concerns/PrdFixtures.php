@@ -33,7 +33,8 @@ trait PrdFixtures
 
     private function mailReady(): void
     {
-        config(['prd.email_otp_enabled' => true, 'mail.default' => 'smtp', 'cache.default' => 'array']);
+        config(['prd.email_otp_enabled' => true, 'mail.default' => 'smtp', 'cache.default' => 'array',
+            'security.password_reset_enabled' => true, 'security.password_reset_url' => 'https://school.example/reset-password']);
         Notification::fake();
     }
 

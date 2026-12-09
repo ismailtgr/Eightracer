@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Siswa;
+use App\Services\Auth\SchoolAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -11,6 +12,13 @@ use Illuminate\Validation\Rule;
 
 class SiswaController extends Controller
 {
+    public function index(Request $request): JsonResponse
+    {
+        abort_unless(SchoolAccess::isStaff($request->user()), 403, 'Akses tidak diizinkan.');
+
+        return app(SiswaAdminController::class)->index($request);
+    }
+
     public function getProfile(Request $request): JsonResponse
     {
         $user = $request->user();
