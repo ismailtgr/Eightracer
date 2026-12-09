@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use App\Models\Administrator;
 use App\Models\Siswa;
@@ -30,12 +31,17 @@ class B2DatabaseSeeder extends Seeder
         }
 
         // 0. Akun Pengguna & Profil Administrator
+        $adminUserAttrs = [
+            'password' => Hash::make('admin123'),
+            'role' => 'administrator',
+        ];
+        if (Schema::hasColumn('users', 'email')) {
+            $adminUserAttrs['email'] = 'admin@gmail.com';
+            $adminUserAttrs['email_verified_at'] = now();
+        }
         $adminUser = User::updateOrCreate(
-            ['username' => 'admin'],
-            [
-                'password' => Hash::make('admin123'),
-                'role' => 'administrator',
-            ]
+            ['username' => 'admin@gmail.com'],
+            $adminUserAttrs
         );
 
         Administrator::updateOrCreate(
@@ -46,13 +52,18 @@ class B2DatabaseSeeder extends Seeder
             ]
         );
 
-        // 1. Akun Pengguna (Role Siswa)
+        // 1. Akun Pengguna (Role Siswa Demo)
+        $siswaUserAttrs = [
+            'password' => Hash::make('password123'),
+            'role' => 'siswa',
+        ];
+        if (Schema::hasColumn('users', 'email')) {
+            $siswaUserAttrs['email'] = 'demo@gmail.com';
+            $siswaUserAttrs['email_verified_at'] = now();
+        }
         $user = User::updateOrCreate(
-            ['username' => 'siswa_b2_test'],
-            [
-                'password' => Hash::make('password123'),
-                'role' => 'siswa',
-            ]
+            ['username' => 'demo@gmail.com'],
+            $siswaUserAttrs
         );
 
         // 2. Profil Siswa
