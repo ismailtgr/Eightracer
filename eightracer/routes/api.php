@@ -76,6 +76,7 @@ Route::middleware('auth:sanctum')->group(function () {
 */
 Route::middleware(['auth:sanctum', 'b2.role:admin'])->group(function () {
     Route::apiResource('/v1/admin/siswa', SiswaAdminController::class);
+    Route::post('/v1/admin/siswa/{id}/foto', [SiswaAdminController::class, 'uploadFoto']);
     Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
     Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
     Route::apiResource('/v1/admin/users', UserController::class);

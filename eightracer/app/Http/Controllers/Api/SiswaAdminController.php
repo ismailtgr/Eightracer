@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +17,14 @@ class SiswaAdminController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Siswa::with(['user', 'riwayatKelas.kelas']);
+        $query = Siswa::with(['user', 'riwayatKelas.kelas'])
+            ->withCount([
+                'nilaiRapor',
+                'rekapPresensi',
+                'catatanKarakter',
+                'riwayatKelas',
+            ])
+            ->withAvg('nilaiRapor', 'nilai_akhir');
 
         if ($request->filled('nama_lengkap')) {
             $query->where('nama_lengkap', 'like', '%' . $request->query('nama_lengkap') . '%');
@@ -33,6 +41,49 @@ class SiswaAdminController extends Controller
         }
 
         $siswa = $query->paginate(10);
+
+        $siswa->getCollection()->transform(function (Siswa $item) {
+            $komponenKurang = [];
+
+            if (empty($item->nisn) || empty($item->nama_lengkap) || (int) $item->riwayat_kelas_count === 0) {
+                $komponenKurang[] = 'Biodata/Kelas';
+            }
+            if (empty($item->foto_profil)) {
+                $komponenKurang[] = 'Foto Profil';
+            }
+            if ((int) $item->nilai_rapor_count === 0) {
+                $komponenKurang[] = 'Nilai Rapor';
+            }
+            if ($item->nilai_tka === null) {
+                $komponenKurang[] = 'Nilai TKA';
+            }
+            if ((int) $item->rekap_presensi_count === 0) {
+                $komponenKurang[] = 'Presensi';
+            }
+            if ((int) $item->catatan_karakter_count === 0) {
+                $komponenKurang[] = 'Catatan Karakter';
+            }
+
+            $totalKomponen = 6;
+            $terpenuhi = $totalKomponen - count($komponenKurang);
+            $persen = (int) round(($terpenuhi / $totalKomponen) * 100);
+            $statusKelengkapan = empty($komponenKurang) ? 'Lengkap' : 'Belum Lengkap';
+
+            $item->setAttribute('status_kelengkapan', $statusKelengkapan);
+            $item->setAttribute('kelengkapan_persen', $persen);
+            $item->setAttribute('komponen_kurang', $komponenKurang);
+            $item->setAttribute('kelengkapan_detail', empty($komponenKurang)
+                ? '(100%)'
+                : "({$persen}% - Kurang: " . implode(', ', $komponenKurang) . ')');
+            $item->setAttribute(
+                'nilai_rapor_avg',
+                $item->nilai_rapor_avg_nilai_akhir !== null
+                    ? round((float) $item->nilai_rapor_avg_nilai_akhir, 2)
+                    : null
+            );
+
+            return $item;
+        });
 
         return response()->json([
             'status' => 'success',
@@ -74,9 +125,10 @@ class SiswaAdminController extends Controller
             'permainan_offline' => ['nullable', 'string', 'max:255'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'catatan' => ['nullable', 'string'],
+            'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        $siswa = DB::transaction(function () use ($validated, $targetUsername) {
+        $siswa = DB::transaction(function () use ($request, $validated, $targetUsername) {
             $username = $validated['username'] ?? $targetUsername;
             $password = $validated['password'] ?? $validated['nisn'];
 
@@ -86,8 +138,12 @@ class SiswaAdminController extends Controller
                 'role' => 'siswa',
             ]);
 
-            unset($validated['username'], $validated['password']);
+            unset($validated['username'], $validated['password'], $validated['foto_profil']);
             $validated['user_id'] = $user->id;
+
+            if ($request->hasFile('foto_profil')) {
+                $validated['foto_profil'] = $request->file('foto_profil')->store('profil-siswa', 'public');
+            }
 
             return Siswa::create($validated);
         });
@@ -158,6 +214,7 @@ class SiswaAdminController extends Controller
             'permainan_offline' => ['nullable', 'string', 'max:255'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'catatan' => ['nullable', 'string'],
+            'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
         if ($siswa->user) {
@@ -173,7 +230,15 @@ class SiswaAdminController extends Controller
             }
         }
 
-        unset($validated['username'], $validated['password']);
+        unset($validated['username'], $validated['password'], $validated['foto_profil']);
+
+        if ($request->hasFile('foto_profil')) {
+            if ($siswa->foto_profil && Storage::disk('public')->exists($siswa->foto_profil)) {
+                Storage::disk('public')->delete($siswa->foto_profil);
+            }
+            $validated['foto_profil'] = $request->file('foto_profil')->store('profil-siswa', 'public');
+        }
+
         $siswa->update($validated);
         $siswa->load('user');
 
@@ -181,6 +246,50 @@ class SiswaAdminController extends Controller
             'status' => 'success',
             'message' => 'Data siswa berhasil diperbarui.',
             'data' => $siswa,
+        ], 200);
+    }
+
+    /**
+     * Unggah atau perbarui pas foto resmi siswa oleh Administrator.
+     */
+    public function uploadFoto(Request $request, string|int $id): JsonResponse
+    {
+        $siswa = Siswa::find($id);
+
+        if (! $siswa) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data siswa tidak ditemukan.',
+            ], 404);
+        }
+
+        $request->validate([
+            'foto_profil' => ['required_without:foto', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'foto' => ['required_without:foto_profil', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'foto_profil.max' => 'Ukuran foto profil maksimal 2 MB.',
+            'foto.max' => 'Ukuran foto profil maksimal 2 MB.',
+            'foto_profil.mimes' => 'Format foto profil harus JPG, JPEG, PNG, atau WEBP.',
+            'foto.mimes' => 'Format foto profil harus JPG, JPEG, PNG, atau WEBP.',
+        ]);
+
+        $file = $request->file('foto_profil') ?? $request->file('foto');
+
+        if ($siswa->foto_profil && Storage::disk('public')->exists($siswa->foto_profil)) {
+            Storage::disk('public')->delete($siswa->foto_profil);
+        }
+
+        $path = $file->store('profil-siswa', 'public');
+        $siswa->update(['foto_profil' => $path]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Foto profil siswa berhasil diperbarui.',
+            'data' => [
+                'id' => $siswa->id,
+                'foto_profil' => $siswa->foto_profil,
+                'foto_profil_url' => $siswa->foto_profil_url,
+            ],
         ], 200);
     }
 

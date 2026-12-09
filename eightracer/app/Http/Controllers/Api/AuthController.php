@@ -133,27 +133,30 @@ class AuthController extends Controller
         if ($user) {
             if (Hash::check($password, $user->password)) {
                 $passwordValid = true;
-            } elseif ($user->role === 'siswa' && $user->siswa) {
-                $validStudentPasswords = array_filter([
-                    $user->siswa->nisn,
-                    $user->siswa->nis,
-                    $user->username,
-                    'password123',
-                    'siswa123',
-                ]);
-                if (in_array($password, $validStudentPasswords, true)) {
-                    $passwordValid = true;
-                }
-            } elseif ($user->role === 'guru' && $user->guru) {
-                $validGuruPasswords = array_filter([
-                    $user->guru->nip,
-                    $user->username,
-                    'password123',
-                    'guru123',
-                    'walikelas123',
-                ]);
-                if (in_array($password, $validGuruPasswords, true)) {
-                    $passwordValid = true;
+            } elseif (app()->environment('local')) {
+                // Fallback demo hanya diizinkan pada lingkungan local, dinonaktifkan di production & testing
+                if ($user->role === 'siswa' && $user->siswa) {
+                    $validStudentPasswords = array_filter([
+                        $user->siswa->nisn,
+                        $user->siswa->nis,
+                        $user->username,
+                        'password123',
+                        'siswa123',
+                    ]);
+                    if (in_array($password, $validStudentPasswords, true)) {
+                        $passwordValid = true;
+                    }
+                } elseif ($user->role === 'guru' && $user->guru) {
+                    $validGuruPasswords = array_filter([
+                        $user->guru->nip,
+                        $user->username,
+                        'password123',
+                        'guru123',
+                        'walikelas123',
+                    ]);
+                    if (in_array($password, $validGuruPasswords, true)) {
+                        $passwordValid = true;
+                    }
                 }
             }
         }

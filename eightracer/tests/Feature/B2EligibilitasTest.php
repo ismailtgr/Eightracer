@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -209,5 +210,102 @@ class B2EligibilitasTest extends TestCase
         $pdfRes->assertStatus(200)
             ->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-1.4', $pdfRes->getContent());
+    }
+
+    public function test_admin_dapat_unggah_foto_siswa_dan_url_otomatis_tampil(): void
+    {
+        Storage::fake('public');
+
+        $admin = $this->createUserWithRole('administrator');
+        $siswaUser = $this->createUserWithRole('siswa');
+        $siswa = Siswa::create([
+            'user_id' => $siswaUser->id,
+            'nisn' => '0088776655',
+            'nama_lengkap' => 'Siswa Uji Foto',
+            'jenis_kelamin' => 'L',
+        ]);
+
+        // Siswa tidak boleh mengakses endpoint upload foto admin
+        Sanctum::actingAs($siswaUser);
+        $this->postJson("/api/v1/admin/siswa/{$siswa->id}/foto", [
+            'foto_profil' => UploadedFile::fake()->image('foto.jpg', 300, 400),
+        ])->assertStatus(403);
+
+        // Admin mengunggah foto valid
+        Sanctum::actingAs($admin);
+        $res = $this->post("/api/v1/admin/siswa/{$siswa->id}/foto", [
+            'foto_profil' => UploadedFile::fake()->image('foto.jpg', 300, 400),
+        ], ['Accept' => 'application/json']);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+
+        $fotoPath = $res->json('data.foto_profil');
+        $this->assertNotEmpty($fotoPath);
+        Storage::disk('public')->assertExists($fotoPath);
+
+        // Pastikan foto_profil_url otomatis muncul di JSON siswa
+        $siswa->refresh();
+        $arraySiswa = $siswa->toArray();
+        $this->assertArrayHasKey('foto_profil_url', $arraySiswa);
+        $this->assertStringContainsString('/storage/' . $fotoPath, $arraySiswa['foto_profil_url']);
+    }
+
+    public function test_admin_index_mengembalikan_status_kelengkapan_dan_komponen_kurang_nyata(): void
+    {
+        $admin = $this->createUserWithRole('administrator');
+        $siswaUser = $this->createUserWithRole('siswa');
+        $nisnUji = '0077665544';
+        Siswa::create([
+            'user_id' => $siswaUser->id,
+            'nisn' => $nisnUji,
+            'nama_lengkap' => 'Siswa Belum Lengkap',
+            'jenis_kelamin' => 'P',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $res = $this->getJson("/api/v1/admin/siswa?nisn={$nisnUji}");
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.data.0.status_kelengkapan', 'Belum Lengkap')
+            ->assertJsonPath('data.data.0.kelengkapan_persen', 0);
+
+        $komponenKurang = $res->json('data.data.0.komponen_kurang');
+        $this->assertContains('Foto Profil', $komponenKurang);
+        $this->assertContains('Nilai TKA', $komponenKurang);
+        $this->assertContains('Nilai Rapor', $komponenKurang);
+    }
+
+    public function test_login_fallback_password_ditolak_di_non_local(): void
+    {
+        $siswaUser = User::create([
+            'username' => 'siswa_strict_' . uniqid(),
+            'password' => Hash::make('rahasia_kuat_99'),
+            'role' => 'siswa',
+            'is_active' => true,
+        ]);
+        Siswa::create([
+            'user_id' => $siswaUser->id,
+            'nisn' => '0066554433',
+            'nama_lengkap' => 'Siswa Strict Auth',
+            'jenis_kelamin' => 'L',
+        ]);
+
+        // Password fallback 'password123' dan 'siswa123' harus ditolak (422)
+        $this->postJson('/api/v1/auth/login', [
+            'username' => $siswaUser->username,
+            'password' => 'password123',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/v1/auth/login', [
+            'username' => $siswaUser->username,
+            'password' => 'siswa123',
+        ])->assertStatus(422);
+
+        // Password asli tetap berhasil (200)
+        $this->postJson('/api/v1/auth/login', [
+            'username' => $siswaUser->username,
+            'password' => 'rahasia_kuat_99',
+        ])->assertStatus(200);
     }
 }
