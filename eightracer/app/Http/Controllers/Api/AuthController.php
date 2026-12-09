@@ -37,13 +37,13 @@ class AuthController extends Controller
         $validated = $request->validate([
             'username' => 'required|string|max:255|unique:users,username',
             'password' => 'required|string|min:8|confirmed',
-            'role'     => 'required|in:administrator,guru,siswa',
         ]);
 
+        // Registrasi publik selalu menetapkan role siswa untuk mencegah privilege escalation
         $user = User::create([
             'username' => $validated['username'],
             'password' => Hash::make($validated['password']),
-            'role'     => $validated['role'],
+            'role'     => 'siswa',
         ]);
 
         $token = $user->createToken('auth-token')->plainTextToken;
@@ -166,9 +166,18 @@ class AuthController extends Controller
 
         $token = $user->createToken('auth-token')->plainTextToken;
 
+        $userPayload = $this->buildUserPayload($user);
+        $formattedUser = $this->formatUser($user);
+
         return response()->json([
+            'success' => true,
             'message' => 'Login berhasil',
-            'user'    => $this->formatUser($user),
+            'data'    => [
+                'token' => $token,
+                'user'  => $userPayload,
+            ],
+            // Gabungkan atribut profil main & key B2 agar semua frontend kompatibel
+            'user'    => array_merge($userPayload, $formattedUser),
             'token'   => $token,
         ]);
     }
@@ -176,12 +185,44 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user()->load(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas']);
+        $userPayload = $this->buildUserPayload($user);
+        $formattedUser = $this->formatUser($user);
 
         return response()->json([
-            'user' => $this->formatUser($user),
+            'success' => true,
+            'message' => 'Data user berhasil diambil.',
+            'data'    => [
+                'user' => $userPayload,
+            ],
+            'user'    => array_merge($userPayload, $formattedUser),
+            ...$userPayload,
         ]);
     }
 
+    /**
+     * Susun data user beserta role dan profil terkait (siswa / guru / administrator).
+     */
+    private function buildUserPayload(User $user): array
+    {
+        $payload = $user->only(['id', 'username', 'role', 'created_at', 'updated_at']);
+
+        if ($user->role === 'siswa') {
+            $siswa = $user->siswa()->with('riwayatKelas.kelas')->first();
+
+            $payload['siswa'] = $siswa ? [
+                'id'           => $siswa->id,
+                'nisn'         => $siswa->nisn,
+                'nama_lengkap' => $siswa->nama_lengkap,
+                'kelas'        => optional(optional($siswa->riwayatKelas->first())->kelas)->nama_kelas,
+            ] : null;
+        } elseif ($user->role === 'administrator') {
+            $payload['administrator'] = $user->administrator;
+        } elseif ($user->role === 'guru') {
+            $payload['guru'] = $user->guru;
+        }
+
+        return $payload;
+    }
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();

@@ -16,14 +16,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // API-only: tanpa token, kembalikan 401, bukan redirect ke route 'login'.
         $middleware->redirectGuestsTo(fn () => null);
 
-         $middleware->alias([
+        $middleware->alias([
             'role'         => \App\Http\Middleware\EnsureRole::class,
+            'b2.role'      => \App\Http\Middleware\CheckRole::class,
             'grade.access' => \App\Http\Middleware\EnsureGradeAndRoleAccess::class,
         ]);
     })
     
     ->withExceptions(function (Exceptions $exceptions) {
-
         $exceptions->shouldRenderJsonWhen(function ($request) {
             return $request->is('api/*') || $request->expectsJson();
         });
