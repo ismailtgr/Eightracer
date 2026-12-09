@@ -20,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role'         => \App\Http\Middleware\EnsureRole::class,
             'b2.role'      => \App\Http\Middleware\CheckRole::class,
             'grade.access' => \App\Http\Middleware\EnsureGradeAndRoleAccess::class,
+            'administrator'  => \App\Http\Middleware\RequireAdministrator::class,
+            'token.lifetime' => \App\Http\Middleware\EnforceTokenLifetime::class,
         ]);
     })
     

@@ -259,3 +259,5 @@ Route::prefix('alumni')->group(function () {
     Route::get('/filter-options', [AlumniController::class, 'filterOptions']);
     Route::get('/{id}', [AlumniController::class, 'show']);
 });
+
+require __DIR__.'/b4.php';

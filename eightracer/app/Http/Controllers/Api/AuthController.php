@@ -46,8 +46,8 @@ class AuthController extends Controller
             'role'     => 'siswa',
         ]);
 
-        $token = $user->createToken('auth-token')->plainTextToken;
-
+        $token = $user->createToken('auth-token', ['*'], now()->addHours(168))->plainTextToken;
+        
         return response()->json([
             'message' => 'Registrasi berhasil',
             'user'    => $user,
@@ -164,7 +164,8 @@ class AuthController extends Controller
         // Hapus token lama agar 1 sesi = 1 token
         $user->tokens()->delete();
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $jamBerlaku = $user->role === 'siswa' ? 168 : 72;
+        $token = $user->createToken('auth-token', ['*'], now()->addHours($jamBerlaku))->plainTextToken;
 
         $userPayload = $this->buildUserPayload($user);
         $formattedUser = $this->formatUser($user);

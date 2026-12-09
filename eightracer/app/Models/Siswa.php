@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Casts\EncryptedSensitiveString;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,16 +13,12 @@ class Siswa extends Model
 {
     protected $table = 'siswa';
 
-    protected $fillable = [
+    protected $fillable = ['registration_email', 'tanggal_masuk_sekolah', 'tanggal_lulus', 'tahun_lulus',
         'user_id',
         'nisn',
         'nis',
         'nama_lengkap',
         'nama_panggilan',
-        'foto_profil',
-        'email',
-        'asal_smp',
-        'tahun_lulus_smp',
         'jenis_kelamin',
         'tempat_lahir',
         'tanggal_lahir',
@@ -43,10 +38,9 @@ class Siswa extends Model
 
     protected function casts(): array
     {
-        return [
+        return ['tanggal_masuk_sekolah' => 'date:Y-m-d', 'tanggal_lulus' => 'date:Y-m-d', 'bantuan_dikonfirmasi' => 'boolean', 'prestasi_dikonfirmasi' => 'boolean', 'organisasi_dikonfirmasi' => 'boolean', 'karakter_dikonfirmasi' => 'boolean', 'izinkan_analitik' => 'boolean',
             'tanggal_lahir' => 'date:Y-m-d',
-            'nilai_tka'     => 'decimal:2',
-            'alamat_rumah'  => EncryptedSensitiveString::class,
+            'nilai_tka' => 'decimal:2',
         ];
     }
 
