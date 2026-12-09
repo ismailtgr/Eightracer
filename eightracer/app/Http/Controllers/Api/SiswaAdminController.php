@@ -54,7 +54,7 @@ class SiswaAdminController extends Controller
 
         $validated = $request->validate([
             'username' => ['nullable', 'string', 'max:255', 'unique:users,username'],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', 'min:8'],
             'nisn' => ['required', 'string', 'max:255', 'unique:siswa,nisn'],
             'nis' => ['nullable', 'string', 'max:255'],
             'nama_lengkap' => ['required', 'string', 'max:255'],
@@ -78,7 +78,7 @@ class SiswaAdminController extends Controller
 
         $siswa = DB::transaction(function () use ($validated, $targetUsername) {
             $username = $validated['username'] ?? $targetUsername;
-            $password = $validated['password'] ?? 'password123';
+            $password = $validated['password'] ?? $validated['nisn'];
 
             $user = User::create([
                 'username' => $username,
@@ -138,7 +138,7 @@ class SiswaAdminController extends Controller
 
         $validated = $request->validate([
             'username' => ['sometimes', 'nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($siswa->user_id)],
-            'password' => ['sometimes', 'nullable', 'string', 'min:6'],
+            'password' => ['sometimes', 'nullable', 'string', 'min:8'],
             'nisn' => ['sometimes', 'string', 'max:255', Rule::unique('siswa', 'nisn')->ignore($siswa->id)],
             'nis' => ['nullable', 'string', 'max:255'],
             'nama_lengkap' => ['sometimes', 'string', 'max:255'],

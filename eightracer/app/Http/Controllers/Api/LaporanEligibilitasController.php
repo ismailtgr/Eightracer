@@ -7,6 +7,7 @@ use App\Models\HasilEligibilitas;
 use App\Models\PeriodeEligibilitas;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LaporanEligibilitasController extends Controller
@@ -135,7 +136,7 @@ class LaporanEligibilitasController extends Controller
         }, 200, $headers);
     }
 
-    public function exportPdf(Request $request): JsonResponse
+    public function exportPdf(Request $request): JsonResponse|Response
     {
         $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
 
@@ -222,19 +223,153 @@ class LaporanEligibilitasController extends Controller
             $periodeInfo = PeriodeEligibilitas::find($request->query('periode_id')) ?? $periodeAktif;
         }
 
+        $metadata = [
+            'judul' => 'Laporan Hasil Pemeringkatan Eligibilitas Siswa',
+            'tahun_ajaran' => $periodeInfo ? $periodeInfo->tahun_ajaran : null,
+            'kuota_siswa' => $periodeInfo ? $periodeInfo->kuota_siswa : null,
+            'tanggal_unduh' => date('Y-m-d H:i:s'),
+            'total_siswa' => $data->count(),
+        ];
+
+        $wantsBinaryPdf = strtolower((string) $request->query('format', '')) === 'pdf'
+            || $request->boolean('download')
+            || str_contains(strtolower((string) $request->header('Accept', '')), 'application/pdf');
+
+        if ($wantsBinaryPdf) {
+            $pdfBinary = $this->buildPdfBinary($metadata, $formattedData->all());
+            $fileName = 'laporan_eligibilitas_' . date('Ymd_His') . '.pdf';
+
+            return response($pdfBinary, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+                'Content-Length' => (string) strlen($pdfBinary),
+            ]);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Data laporan eligibilitas untuk dokumen PDF berhasil diambil.',
             'data' => [
-                'metadata' => [
-                    'judul' => 'Laporan Hasil Pemeringkatan Eligibilitas Siswa',
-                    'tahun_ajaran' => $periodeInfo ? $periodeInfo->tahun_ajaran : null,
-                    'kuota_siswa' => $periodeInfo ? $periodeInfo->kuota_siswa : null,
-                    'tanggal_unduh' => date('Y-m-d H:i:s'),
-                    'total_siswa' => $data->count(),
-                ],
+                'metadata' => $metadata,
                 'daftar_peringkat' => $formattedData,
             ],
         ], 200);
+    }
+
+    /**
+     * Escape teks untuk string literal PDF 1.4 (WinAnsi/ASCII aman).
+     */
+    private function escapePdfText(string $text): string
+    {
+        $clean = preg_replace('/[^\x20-\x7E]/', ' ', $text) ?? '';
+        return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $clean);
+    }
+
+    /**
+     * Bangun berkas biner PDF 1.4 resmi siap unduh tanpa dependensi eksternal.
+     *
+     * @param  array<string, mixed>  $metadata
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function buildPdfBinary(array $metadata, array $rows): string
+    {
+        $linesPerPage = 38;
+        $chunks = empty($rows) ? [[]] : array_chunk($rows, $linesPerPage);
+        $totalPages = count($chunks);
+
+        $objects = [];
+        // 1: Catalog, 2: Pages, 3: Font Regular, 4: Font Bold
+        $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+        $objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        $objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
+
+        $pageObjIds = [];
+        $nextId = 5;
+
+        foreach ($chunks as $pageIndex => $pageRows) {
+            $contentId = $nextId++;
+            $pageId = $nextId++;
+            $pageObjIds[] = $pageId;
+
+            $stream = "BT\n";
+            // Header dokumen
+            $stream .= "/F2 13 Tf 40 800 Td (" . $this->escapePdfText('SMA NEGERI 8 MALANG - LAPORAN ELIGIBILITAS SNBP') . ") Tj\n";
+            $metaLine = sprintf(
+                'Tahun Ajaran: %s | Kuota: %s | Total Siswa: %d | Halaman %d/%d',
+                (string) ($metadata['tahun_ajaran'] ?? '-'),
+                (string) ($metadata['kuota_siswa'] ?? '-'),
+                (int) ($metadata['total_siswa'] ?? 0),
+                $pageIndex + 1,
+                $totalPages
+            );
+            $stream .= "/F1 9 Tf 0 -16 Td (" . $this->escapePdfText($metaLine) . ") Tj\n";
+            $stream .= "0 -14 Td (" . $this->escapePdfText('Waktu Unduh: ' . (string) ($metadata['tanggal_unduh'] ?? date('Y-m-d H:i:s'))) . ") Tj\n";
+
+            // Header tabel
+            $headerText = sprintf(
+                '%-4s %-12s %-28s %-12s %8s  %-12s',
+                'Rank',
+                'NISN',
+                'Nama Lengkap',
+                'Kelas',
+                'Skor',
+                'Status'
+            );
+            $stream .= "/F2 8 Tf 0 -22 Td (" . $this->escapePdfText($headerText) . ") Tj\n";
+            $stream .= "/F1 8 Tf 0 -10 Td (" . str_repeat('-', 84) . ") Tj\n";
+
+            if (empty($pageRows)) {
+                $stream .= "0 -16 Td (Belum ada data hasil kalkulasi eligibilitas.) Tj\n";
+            } else {
+                foreach ($pageRows as $item) {
+                    $nama = (string) ($item['siswa']['nama_lengkap'] ?? '-');
+                    if (strlen($nama) > 27) {
+                        $nama = substr($nama, 0, 24) . '...';
+                    }
+                    $kelas = (string) ($item['siswa']['kelas'] ?? '-');
+                    if (strlen($kelas) > 11) {
+                        $kelas = substr($kelas, 0, 11);
+                    }
+                    $rowLine = sprintf(
+                        '%-4s %-12s %-28s %-12s %8.2f  %-12s',
+                        '#' . (string) ($item['peringkat'] ?? '-'),
+                        substr((string) ($item['siswa']['nisn'] ?? '-'), 0, 12),
+                        $nama,
+                        $kelas,
+                        (float) ($item['total_skor_akhir'] ?? 0),
+                        (string) ($item['status_eligible'] ?? '-')
+                    );
+                    $stream .= "0 -15 Td (" . $this->escapePdfText($rowLine) . ") Tj\n";
+                }
+            }
+            $stream .= "ET\n";
+
+            $objects[$contentId] = "<< /Length " . strlen($stream) . " >>\nstream\n" . $stream . "endstream";
+            $objects[$pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {$contentId} 0 R >>";
+        }
+
+        $kidsStr = implode(' ', array_map(fn ($id) => "{$id} 0 R", $pageObjIds));
+        $objects[2] = "<< /Type /Pages /Kids [ {$kidsStr} ] /Count " . count($pageObjIds) . " >>";
+
+        ksort($objects);
+
+        $pdf = "%PDF-1.4\n";
+        $offsets = [0 => 0];
+        foreach ($objects as $id => $body) {
+            $offsets[$id] = strlen($pdf);
+            $pdf .= "{$id} 0 obj\n{$body}\nendobj\n";
+        }
+
+        $xrefOffset = strlen($pdf);
+        $totalObjs = count($objects) + 1;
+        $pdf .= "xref\n0 {$totalObjs}\n";
+        $pdf .= "0000000000 65535 f \n";
+        for ($i = 1; $i < $totalObjs; $i++) {
+            $pdf .= sprintf("%010d 00000 n \n", $offsets[$i]);
+        }
+
+        $pdf .= "trailer\n<< /Size {$totalObjs} /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
+
+        return $pdf;
     }
 }

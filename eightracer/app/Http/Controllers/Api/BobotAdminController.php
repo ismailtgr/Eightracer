@@ -79,6 +79,16 @@ class BobotAdminController extends Controller
                 ], 422);
             }
 
+            // Normalisasi skala 1.0 (desimal) menjadi skala 100.0 (persentase) sebelum disimpan ke Cache
+            if (abs($total - 1.0) <= 0.0001) {
+                $bobotRapor = round($bobotRapor * 100.0, 4);
+                $bobotTka = round($bobotTka * 100.0, 4);
+                $bobotPrestasi = round($bobotPrestasi * 100.0, 4);
+                $bobotPresensi = round($bobotPresensi * 100.0, 4);
+                $bobotKarakter = round($bobotKarakter * 100.0, 4);
+                $bobotOrganisasi = round($bobotOrganisasi * 100.0, 4);
+            }
+
             $bobotEligibilitas = [
                 'bobot_rapor' => $bobotRapor,
                 'bobot_tka' => $bobotTka,

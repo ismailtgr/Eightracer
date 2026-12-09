@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -65,13 +66,15 @@ class AuthController extends Controller
         $identifier = trim($validated['username']);
         $password   = trim($validated['password']);
 
+        $siswaHasEmail = Schema::hasColumn('siswa', 'email');
+
         // Cari user berdasarkan username, atau fallback ke NISN/NIS/Nama/Email siswa / NIP guru
         $user = User::with(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas'])
             ->where('username', $identifier)
-            ->orWhereHas('siswa', function ($q) use ($identifier) {
+            ->orWhereHas('siswa', function ($q) use ($identifier, $siswaHasEmail) {
                 $q->where('nisn', $identifier)
                   ->orWhere('nis', $identifier)
-                  ->orWhere('email', $identifier)
+                  ->when($siswaHasEmail, fn ($sub) => $sub->orWhere('email', $identifier))
                   ->orWhere('nama_lengkap', $identifier)
                   ->orWhere('nama_panggilan', $identifier)
                   ->orWhere('nama_lengkap', 'like', "%{$identifier}%");
@@ -159,6 +162,14 @@ class AuthController extends Controller
             throw ValidationException::withMessages([
                 'username' => ['Username atau password salah.'],
             ]);
+        }
+
+        if (($user->is_active ?? true) === false) {
+            return response()->json([
+                'success' => false,
+                'status'  => 'error',
+                'message' => 'Akun Anda sedang dinonaktifkan oleh Administrator.',
+            ], 403);
         }
 
         // Hapus token lama agar 1 sesi = 1 token
