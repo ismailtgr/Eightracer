@@ -33,6 +33,11 @@ class SchoolAuthController extends Controller
         return response()->json(['message' => 'Registrasi mandiri ditutup. Akun siswa disiapkan oleh admin sekolah.'], 410);
     }
 
+    public function daftarSiswa()
+    {
+        return response()->json(['message' => 'Pendaftaran mandiri ditutup. Hubungi admin sekolah untuk informasi akun.'], 410);
+    }
+
     public function verifyRegistration(Request $r)
     {
         return response()->json(['message' => 'Registrasi mandiri ditutup. Hubungi admin sekolah untuk akun siswa.'], 410);
@@ -61,6 +66,11 @@ class SchoolAuthController extends Controller
         });
 
         return response()->json($result);
+    }
+
+    public function me(Request $r, SessionIssuer $sessions)
+    {
+        return response()->json($sessions->profile($r->user()));
     }
 
     public function forgot(Request $r, OtpService $otp)
