@@ -26,6 +26,10 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::get('/pola-alumni', [ScholarshipPatternController::class, 'published']);
         Route::get('/beasiswa-siswa', [StudentScholarshipCatalogController::class, 'index']);
         Route::get('/beasiswa-siswa/{beasiswa}', [StudentScholarshipCatalogController::class, 'show'])->whereNumber('beasiswa');
+        Route::get('/eligibilitas/saya', [SchoolEligibilityController::class, 'mine']);
+        Route::get('/rekomendasi-beasiswa/saya', [RekomendasiBeasiswaController::class, 'mine']);
+        Route::post('/rekomendasi-beasiswa/saya/generate', [RekomendasiBeasiswaController::class, 'generateMine'])->middleware('throttle:5,1');
+        Route::post('/chat-beasiswa', [ScholarshipChatController::class, 'mine'])->middleware('throttle:scholarship-chat');
 
     });
 
