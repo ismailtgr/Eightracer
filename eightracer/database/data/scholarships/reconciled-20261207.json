@@ -1,0 +1,525 @@
+{
+  "version": "reconciled-20261207-v1",
+  "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+  "prepared_at": "2026-12-07",
+  "items": [
+    {
+      "nama_beasiswa": "Beasiswa Garuda",
+      "aliases": [
+        "Beasiswa Garuda",
+        "BEASISWA GARUDA"
+      ],
+      "penyelenggara": "Kemdiktisaintek / LPDP",
+      "deskripsi": "Bantuan studi sarjana sesuai pedoman tahun penerimaan. Alternatif sertifikat bahasa tidak dijumlahkan sebagai syarat bersama.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": null,
+      "tanggal_buka": null,
+      "tanggal_tutup": null,
+      "link_pendaftaran": "https://beasiswagaruda.kemdiktisaintek.go.id/",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "program_identity_only",
+        "sources": [
+          {
+            "url": "https://beasiswagaruda.kemdiktisaintek.go.id/",
+            "authority": "beasiswagaruda.kemdiktisaintek.go.id",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Periksa status kelas 12, program tujuan, tahun penerimaan, rapor, IQ, alternatif SAT/TBS dan bahasa pada pedoman periode yang sama."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Tanggal 12 November 2026–4 Januari 2027, rapor 85, IQ 120, SAT/bahasa pada sumber belum diverifikasi terhadap pedoman periode 2027."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Beasiswa Bakti BCA",
+      "aliases": [
+        "Beasiswa Bakti BCA",
+        "BEASISWA BHAKTI BCA",
+        "Beasiswa Bhakti BCA"
+      ],
+      "penyelenggara": "Bank BCA",
+      "deskripsi": "Bantuan pendidikan dan pengembangan diri satu tahun bagi mahasiswa S1 nonvokasi PTN. Pada rujukan 2026 mendaftar semester 3, manfaat semester 4–5.",
+      "jenjang": "Kuliah",
+      "durasi": 2,
+      "satuan_durasi": "semester",
+      "periode_apply": "Agustus–September (2026)",
+      "tanggal_buka": "2026-08-03",
+      "tanggal_tutup": "2026-09-30",
+      "link_pendaftaran": "https://www.bca.co.id/id/tentang-bca/CSR/Bakti-BCA/bakti-pendidikan/beasiswa-bakti-bca",
+      "kriteria": [
+        {
+          "nama_kriteria": "Semester saat pendaftaran",
+          "tipe_kriteria": "semester_kuliah",
+          "operator": "=",
+          "nilai_kriteria": "3",
+          "bobot": 1
+        }
+      ],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": false,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://www.bca.co.id/id/tentang-bca/CSR/Bakti-BCA/bakti-pendidikan/beasiswa-bakti-bca",
+            "authority": "www.bca.co.id",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi WNI, belum menikah, usia maksimal 21 per 31 Desember 2026, S1 nonvokasi PTN; pilih kategori dan periksa syarat khususnya; tidak menerima beasiswa lain dan berkomitmen program."
+          }
+        ],
+        "scope_checks": [
+          {
+            "field": "strata_pendidikan",
+            "values": [
+              "S1"
+            ]
+          }
+        ],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan semester 4–5. Riwayat UMM tidak diubah mengikuti cakupan PTN periode 2026. IPK 3,25 bukan ambang universal yang terverifikasi."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Beasiswa U-Go",
+      "aliases": [
+        "Beasiswa U-Go",
+        "BEASISWA U-GO",
+        "U-Go Scholarship"
+      ],
+      "penyelenggara": "INOTEK & U-Go",
+      "deskripsi": "Dukungan pendidikan dan pengembangan perempuan muda; rujukan 2026 menerima siswi kelas 12 atau mahasiswi maksimal semester 4. Nominal uang saku dan bebas UKT penuh belum terverifikasi.",
+      "jenjang": "Keduanya",
+      "durasi": 4,
+      "satuan_durasi": "tahun",
+      "periode_apply": "Mei–Juni (2026)",
+      "tanggal_buka": "2026-05-05",
+      "tanggal_tutup": "2026-06-06",
+      "link_pendaftaran": "https://u-goscholar.id/",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://u-goscholar.id/",
+            "authority": "u-goscholar.id",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi perempuan, kelas 12 atau maksimal semester 4, dokumen ekonomi, kategori, esai, bantuan lain serta kontrak dan evaluasi dukungan."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan empat tahun/sampai semester 8."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "ParagonCorp Scholarship Program",
+      "aliases": [
+        "ParagonCorp Scholarship Program",
+        "BEASISWA PARAGON (ParagonCorp Scholarship Program)",
+        "Paragon Scholarship Program"
+      ],
+      "penyelenggara": "ParagonCorp",
+      "deskripsi": "Program bantuan pendidikan dengan beberapa skema. Rujukan 2026 membedakan Excellence dan Elevate; rapor atau SNBT merupakan alternatif pada skema tertentu. Syarat IPK program lama tidak digabungkan ke syarat mahasiswa baru.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": "Agustus–September (2026)",
+      "tanggal_buka": "2026-08-10",
+      "tanggal_tutup": "2026-09-10",
+      "link_pendaftaran": "https://www.paragon-innovation.com/scholarship",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://www.paragon-innovation.com/scholarship",
+            "authority": "www.paragon-innovation.com",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi skema/tahun, jenjang D3/D4/S1, semester, alternatif rapor/SNBT dan ketentuan KIP-K/beasiswa lain; nominal dan durasi sesuai kontrak."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni D4 dan KIP-K melaporkan delapan semester; skema belum diketahui. Rapor 88, UTBK 640, IPK 3,30 tidak dipasang sebagai AND."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Beasiswa Unggulan",
+      "aliases": [
+        "Beasiswa Unggulan",
+        "BEASISWA UNGGULAN"
+      ],
+      "penyelenggara": "Puslapdik Kemendikdasmen",
+      "deskripsi": "Bantuan untuk D4/S1, S2 dan S3. Maksimal D4/S1 delapan semester; masa dukungan individual mengikuti semester mulai dan kontrak. IPK 2,75 hanya untuk pendaftar D4/S1 on-going.",
+      "jenjang": "Kuliah",
+      "durasi": 8,
+      "satuan_durasi": "semester",
+      "periode_apply": "Agustus (2026)",
+      "tanggal_buka": "2026-08-20",
+      "tanggal_tutup": "2026-08-24",
+      "link_pendaftaran": "https://beasiswaunggulan.kemendikdasmen.go.id/",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": false,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://beasiswaunggulan.kemendikdasmen.go.id/faq/",
+            "authority": "Puslapdik Kemendikdasmen — FAQ resmi Beasiswa Unggulan",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi kategori mahasiswa baru/on-going; IPK minimal 2,75 hanya bagi S1/D4 on-going; LoA, akreditasi, UKBI, esai, prestasi, rekomendasi, batas tahun lulus dan larangan pembiayaan ganda."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan semester 1–8; penerima lain enam semester mulai semester 3."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Hainan Provincial Government Scholarship (HGS)",
+      "aliases": [
+        "Hainan Provincial Government Scholarship (HGS)",
+        "HAINAN PROVINCIAL GOVERMENT SCOLARSHIP (BEASISWA PEMERINTAH PROVINSI HAINAN)",
+        "Hainan Provincial Goverment Scholarship (HGS)"
+      ],
+      "penyelenggara": "Pemerintah Provinsi Hainan / Hainan Medical University",
+      "deskripsi": "Rujukan 2026 di Hainan Medical University: sarjana didukung 4–6 tahun sesuai program; biaya kuliah, akomodasi dan asuransi kesehatan, dengan evaluasi tahunan. Durasi enam tahun alumni Clinical Medicine bukan durasi universal.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": "Batas beasiswa 20 Mei (2026)",
+      "tanggal_buka": null,
+      "tanggal_tutup": "2026-05-20",
+      "link_pendaftaran": "https://ism.muhn.edu.cn/stu/",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": false,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://muhn.edu.cn/gjxy/info/1452/30214.htm",
+            "authority": "Hainan Medical University — ketentuan beasiswa HGS",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi program, bahasa, paspor, ijazah/transkrip, kesehatan, catatan kepolisian, HSK/CSCA; tidak menerima beasiswa lain dan wajib evaluasi tahunan."
+          }
+        ],
+        "scope_checks": [
+          {
+            "field": "nama_perguruan_tinggi",
+            "values": [
+              "Hainan Medical University"
+            ]
+          }
+        ],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan enam tahun hingga lulus. Durasi delapan semester, rapor 85 dan IPK 3 pada spreadsheet bukan syarat umum terverifikasi."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Mentor Scholarship BINUS University",
+      "aliases": [
+        "Mentor Scholarship BINUS University"
+      ],
+      "penyelenggara": "BINUS University",
+      "deskripsi": "Bantuan untuk peran mentor sesuai seleksi BINUS. SAT berarti Student Activity Transcript; minimum 120 pada halaman perencanaan studi merupakan syarat sidang, bukan bukti syarat mentor.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": null,
+      "tanggal_buka": null,
+      "tanggal_tutup": null,
+      "link_pendaftaran": null,
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "program_identity_and_sat_disambiguation",
+        "sources": [
+          {
+            "url": "https://support.binus.ac.id/446-142914/",
+            "authority": "BINUS Support — Beasiswa Duta Binusian (Mentor/Tutor)",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi pedoman SASC: IPK, nilai mata kuliah, seleksi, kewajiban mentor, potongan SKS dan kalender. Jangan samakan poin SAT BINUS dengan Scholastic Assessment Test."
+          }
+        ],
+        "scope_checks": [
+          {
+            "field": "nama_perguruan_tinggi",
+            "values": [
+              "BINUS University",
+              "Universitas Bina Nusantara"
+            ]
+          }
+        ],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan semester 3, dievaluasi tiap semester maksimal semester 5. IPK 3,5, potongan 16 SKS dan jadwal menunggu pedoman mentor."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "Bantuan Pendidikan Beasiswa Prestasi Akademik",
+      "aliases": [
+        "Bantuan Pendidikan Beasiswa Prestasi Akademik"
+      ],
+      "penyelenggara": "Poltekkes Kemenkes Malang",
+      "deskripsi": "Program prestasi akademik yang dilaporkan alumni. Sumber sekolah menyebut IPS dua semester dan peringkat kelas; pedoman resmi akademik belum diverifikasi. IPS tidak dipetakan menjadi IPK.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": null,
+      "tanggal_buka": null,
+      "tanggal_tutup": null,
+      "link_pendaftaran": null,
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "school_source_only",
+        "sources": [],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi SK/pedoman prestasi akademik, IPS dua semester, peringkat, rekomendasi, nominal dan jadwal. Jangan gunakan pedoman nonakademik atau mengganti IPS dengan IPK."
+          }
+        ],
+        "scope_checks": [
+          {
+            "field": "nama_perguruan_tinggi",
+            "values": [
+              "Poltekkes Kemenkes Malang",
+              "Politeknik Kesehatan Kemenkes Malang"
+            ]
+          },
+          {
+            "field": "strata_pendidikan",
+            "values": [
+              "D3",
+              "D4"
+            ]
+          }
+        ],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan dua semester (1–2). IPS 3,5, peringkat maksimal tiga, nominal dan tanggal 15–18 September perlu SK/pedoman akademik."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "BSI Scholarship Unggulan",
+      "aliases": [
+        "BSI Scholarship Unggulan",
+        "BSI Scholarship Unggulan 2025"
+      ],
+      "penyelenggara": "Bank Syariah Indonesia / BSI Maslahat",
+      "deskripsi": "Rujukan batch 1 tahun 2026: mahasiswa baru berprestasi semester 1 melalui SNBP/undangan pada PTN mitra; dukungan hingga empat tahun dan pembinaan.",
+      "jenjang": "Kuliah",
+      "durasi": 8,
+      "satuan_durasi": "semester",
+      "periode_apply": "April, batch 1 (2026)",
+      "tanggal_buka": "2026-04-02",
+      "tanggal_tutup": "2026-04-12",
+      "link_pendaftaran": "https://www.bsischolarship.id/",
+      "kriteria": [
+        {
+          "nama_kriteria": "Semester pada awal program",
+          "tipe_kriteria": "semester_kuliah",
+          "operator": "=",
+          "nilai_kriteria": "1",
+          "bobot": 1
+        }
+      ],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": false,
+        "verification_scope": "partial_published_requirements",
+        "sources": [
+          {
+            "url": "https://biologi.unpad.ac.id/bank-syariah-indonesia-mulai-membuka-pendaftaran-bsi-scholarship-unggulan-khusus-mahasiswa-baru-snbp-2026/",
+            "authority": "biologi.unpad.ac.id",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi daftar 10 PTN mitra, akreditasi A prodi, jalur SNBP/undangan, prestasi, SKTM/DTKS, bantuan lain, dokumen dan komitmen pembinaan."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni 2025 melaporkan delapan semester mulai semester 1; ketentuan 2026 tidak diterapkan surut ke riwayat 2025."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "DUT-BGI Scholarship",
+      "aliases": [
+        "DUT-BGI Scholarship"
+      ],
+      "penyelenggara": "Dalian University of Technology & BGI",
+      "deskripsi": "Program bersama Bioengineering DUT-BGI. Durasi studi harus dibedakan dari masa serta komponen pendanaan. Alumni melaporkan empat tahun; pedoman dan kontrak beasiswa perlu diperiksa.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": null,
+      "tanggal_buka": null,
+      "tanggal_tutup": null,
+      "link_pendaftaran": "https://sie.dlut.edu.cn/info/3841/21601.htm",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": true,
+        "verification_scope": "program_identity_only",
+        "sources": [
+          {
+            "url": "https://sie.dlut.edu.cn/info/3841/21601.htm",
+            "authority": "sie.dlut.edu.cn",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi panduan DUT-BGI 2026 dan kontrak, jenjang/prodi, syarat bahasa/akademik, komponen DUT/BGI, masa dukungan dan tanggal pendaftaran."
+          }
+        ],
+        "scope_checks": [
+          {
+            "field": "nama_perguruan_tinggi",
+            "values": [
+              "Dalian University of Technology"
+            ]
+          }
+        ],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Alumni melaporkan empat tahun; belum dijadikan durasi beasiswa universal."
+        }
+      }
+    },
+    {
+      "nama_beasiswa": "KIP-K",
+      "aliases": [
+        "KIP-K",
+        "KIP Kuliah",
+        "KIP-Kuliah"
+      ],
+      "penyelenggara": "Pemerintah Republik Indonesia - Program KIP Kuliah",
+      "deskripsi": "Bantuan biaya pendidikan dan hidup bagi calon mahasiswa berpotensi akademik dengan keterbatasan ekonomi. Verifikasi serta penetapan oleh perguruan tinggi. Tidak ada ambang rapor universal.",
+      "jenjang": "Kuliah",
+      "durasi": null,
+      "satuan_durasi": null,
+      "periode_apply": null,
+      "tanggal_buka": null,
+      "tanggal_tutup": null,
+      "link_pendaftaran": "https://kip-kuliah.kemdiktisaintek.go.id/",
+      "kriteria": [],
+      "official_policy": {
+        "version": "reconciled-20261207-v1",
+        "verified_at": "2026-12-07",
+        "review_required": false,
+        "verification_scope": "published_requirements_2026",
+        "sources": [
+          {
+            "url": "https://kip-kuliah.kemdiktisaintek.go.id/panduan",
+            "authority": "kip-kuliah.kemdiktisaintek.go.id",
+            "checked_at": "2026-12-07"
+          }
+        ],
+        "manual_requirements": [
+          {
+            "code": "dokumen_dan_skema",
+            "label": "Verifikasi tahun lulus, penerimaan PT/prodi dan bukti ekonomi sesuai panduan; dokumen dan penetapan PT serta jangka waktu menurut jenjang."
+          }
+        ],
+        "scope_checks": [],
+        "alternative_paths": [],
+        "reconciliation": {
+          "source_spreadsheet": "https://docs.google.com/spreadsheets/d/1wASTKRhAwP4Oj--CNR1xvJxKofNce7ts8uuncmOpB9s/edit",
+          "notes": "Tiga alumni menyatakan menerima KIP-K; tidak dibuat relasi penerima hanya berdasarkan nama."
+        }
+      }
+    }
+  ]
+}
