@@ -308,4 +308,29 @@ class B2EligibilitasTest extends TestCase
             'password' => 'rahasia_kuat_99',
         ])->assertStatus(200);
     }
+
+    public function test_admin_dapat_update_biodata_dan_kelas_siswa(): void
+    {
+        $admin = $this->createUserWithRole('administrator');
+        $siswaUser = $this->createUserWithRole('siswa');
+        $siswa = Siswa::create([
+            'user_id' => $siswaUser->id,
+            'nisn' => '0055443322',
+            'nama_lengkap' => 'Siswa Tanpa Kelas',
+            'jenis_kelamin' => 'L',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $res = $this->putJson("/api/v1/admin/siswa/{$siswa->id}", [
+            'nama_lengkap' => 'Siswa Sudah BerkelaS',
+            'nisn' => '0055443322',
+            'nis' => '24099',
+            'jenis_kelamin' => 'P',
+            'kelas' => 'XII MIPA 1',
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.nama_lengkap', 'Siswa Sudah BerkelaS')
+            ->assertJsonPath('data.riwayat_kelas.0.kelas.nama_kelas', 'XII MIPA 1');
+    }
 }

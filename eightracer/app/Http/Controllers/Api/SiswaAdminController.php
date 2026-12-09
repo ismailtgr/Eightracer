@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Kelas;
+use App\Models\RiwayatKelas;
 use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -125,10 +127,14 @@ class SiswaAdminController extends Controller
             'permainan_offline' => ['nullable', 'string', 'max:255'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'catatan' => ['nullable', 'string'],
+            'kelas' => ['nullable', 'string', 'max:100'],
+            'nama_kelas' => ['nullable', 'string', 'max:100'],
             'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        $siswa = DB::transaction(function () use ($request, $validated, $targetUsername) {
+        $namaKelas = trim((string) ($validated['kelas'] ?? ($validated['nama_kelas'] ?? '')));
+
+        $siswa = DB::transaction(function () use ($request, $validated, $targetUsername, $namaKelas) {
             $username = $validated['username'] ?? $targetUsername;
             $password = $validated['password'] ?? $validated['nisn'];
 
@@ -138,17 +144,23 @@ class SiswaAdminController extends Controller
                 'role' => 'siswa',
             ]);
 
-            unset($validated['username'], $validated['password'], $validated['foto_profil']);
+            unset($validated['username'], $validated['password'], $validated['foto_profil'], $validated['kelas'], $validated['nama_kelas']);
             $validated['user_id'] = $user->id;
 
             if ($request->hasFile('foto_profil')) {
                 $validated['foto_profil'] = $request->file('foto_profil')->store('profil-siswa', 'public');
             }
 
-            return Siswa::create($validated);
+            $created = Siswa::create($validated);
+
+            if ($namaKelas !== '') {
+                $this->syncKelasSiswa($created, $namaKelas);
+            }
+
+            return $created;
         });
 
-        $siswa->load('user');
+        $siswa->load(['user', 'riwayatKelas.kelas']);
 
         return response()->json([
             'status' => 'success',
@@ -214,8 +226,12 @@ class SiswaAdminController extends Controller
             'permainan_offline' => ['nullable', 'string', 'max:255'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'catatan' => ['nullable', 'string'],
+            'kelas' => ['nullable', 'string', 'max:100'],
+            'nama_kelas' => ['nullable', 'string', 'max:100'],
             'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
+
+        $namaKelas = trim((string) ($validated['kelas'] ?? ($validated['nama_kelas'] ?? '')));
 
         if ($siswa->user) {
             $userUpdates = [];
@@ -230,7 +246,7 @@ class SiswaAdminController extends Controller
             }
         }
 
-        unset($validated['username'], $validated['password'], $validated['foto_profil']);
+        unset($validated['username'], $validated['password'], $validated['foto_profil'], $validated['kelas'], $validated['nama_kelas']);
 
         if ($request->hasFile('foto_profil')) {
             if ($siswa->foto_profil && Storage::disk('public')->exists($siswa->foto_profil)) {
@@ -240,7 +256,12 @@ class SiswaAdminController extends Controller
         }
 
         $siswa->update($validated);
-        $siswa->load('user');
+
+        if ($namaKelas !== '') {
+            $this->syncKelasSiswa($siswa, $namaKelas);
+        }
+
+        $siswa->load(['user', 'riwayatKelas.kelas']);
 
         return response()->json([
             'status' => 'success',
@@ -316,5 +337,31 @@ class SiswaAdminController extends Controller
             'status' => 'success',
             'message' => 'Data siswa berhasil dihapus.',
         ], 200);
+    }
+
+    /**
+     * Sinkronkan kelas aktif siswa ke tabel kelas dan riwayat_kelas.
+     */
+    private function syncKelasSiswa(Siswa $siswa, string $namaKelas): void
+    {
+        $tingkat = 12;
+        if (preg_match('/(10|11|12|X|XI|XII)/i', $namaKelas, $m)) {
+            $u = strtoupper($m[1]);
+            $tingkat = ($u === '10' || $u === 'X') ? 10 : (($u === '11' || $u === 'XI') ? 11 : 12);
+        }
+
+        $bulan = (int) date('n');
+        $tahun = (int) date('Y');
+        $tahunAjaran = $bulan >= 7 ? "{$tahun}/" . ($tahun + 1) : ($tahun - 1) . "/{$tahun}";
+
+        $kelas = Kelas::firstOrCreate(
+            ['nama_kelas' => $namaKelas],
+            ['tingkat' => $tingkat, 'tahun_ajaran' => $tahunAjaran]
+        );
+
+        RiwayatKelas::updateOrCreate(
+            ['siswa_id' => $siswa->id, 'kelas_id' => $kelas->id],
+            ['tanggal_mulai' => now()->toDateString(), 'keterangan' => 'Penetapan kelas Admin ' . $tahunAjaran]
+        );
     }
 }
