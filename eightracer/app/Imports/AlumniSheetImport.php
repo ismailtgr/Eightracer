@@ -388,7 +388,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
                 }
 
                 // nama_kompetisi dibatasi 255 karakter sesuai migration saat ini.
-                // Deskripsi lengkap disimpan pada kolom bidang.
+                // Deskripsi lengkap disimpan pada kolom deskripsi (kolom bidang sudah tidak ada).
                 $namaKompetisi = \Illuminate\Support\Str::limit(
                     $deskripsi,
                     255,
@@ -401,7 +401,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
                     [
                         'siswa_id' => $siswa->id,
                         'nama_kompetisi' => $namaKompetisi,
-                        'bidang' => $deskripsi,
+                        'deskripsi' => $deskripsi,
                     ],
                     [
                         'jenis_prestasi' => 'Lainnya',

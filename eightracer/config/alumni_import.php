@@ -7,7 +7,7 @@ return [
             'strata' => 'PROGRAM STUDI', 'strata_from' => null,
             'pilihan_ke' => 'PIL', 'kontak_wa' => 'NOMOR WA', 'kipk' => 'KIPK',
             'skor_utbk' => null, 'sub_jalur' => null, 'jalur_masuk' => 'SNBP',
-            'sertifikat' => 'SERTIF', 'peringkat_eligible_pdss' => 'PDS',
+            'sertifikat' => 'SERTIF', 'peringkat_eligible_pdss' => 'PDSS',
         ],
         'SNBT' => [
             'nama' => 'Nama', 'pt' => 'Jurusan/Program Studi/Departemen', 'prodi' => '4',
@@ -115,6 +115,22 @@ return [
             'sub_jalur'   => null,
             'jalur_masuk' => 'MANDIRI',
             'mode'        => 'update_skor',
+        ],
+        'Prestasi' => [
+            'nama'       => 'NAMA LENGKAP',
+            'strata'     => '4',
+            'pt'         => 'PTN',
+            'prodi'      => 'PROGRAM STUDI',
+            'sertifikat' => 'SERTIF',
+            'mode'       => 'prestasi',
+        ],
+        'SERTIFIKAT SNBP' => [
+            'nama' => 'NAMA LENGKAP',
+            'pt' => 'PTN',
+            'prodi' => 'PROGRAM STUDI',
+            'strata' => '3',
+            'sertifikat' => 'SERTIF',
+            'mode' => 'prestasi',
         ],
     ],
 ];

@@ -23,6 +23,7 @@ class PrestasiMurid extends Model
         'tahun',
         'kategori',
         'deskripsi',
+        'status_verifikasi',
     ];
 
     public function siswa(): BelongsTo
