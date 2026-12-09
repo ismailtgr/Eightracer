@@ -7,6 +7,7 @@ return [
             'strata' => 'PROGRAM STUDI', 'strata_from' => null,
             'pilihan_ke' => 'PIL', 'kontak_wa' => 'NOMOR WA', 'kipk' => 'KIPK',
             'skor_utbk' => null, 'sub_jalur' => null, 'jalur_masuk' => 'SNBP',
+            'sertifikat' => 'SERTIF', 'peringkat_eligible_pdss' => 'PDS',
         ],
         'SNBT' => [
             'nama' => 'Nama', 'pt' => 'Jurusan/Program Studi/Departemen', 'prodi' => '4',

@@ -1,10 +1,17 @@
 <?php
 namespace App\Services\Security;
 
+use Illuminate\Support\Facades\Log;
+
 class ClamAvScanner
 {
     public function assertClean(string $path): void
     {
+        if (! config('security.clamav_enabled', true)) {
+            Log::warning('ClamAV scan dilewati: CLAMAV_ENABLED=false.');
+            return;
+        }
+
         $socket = null;
         $file = null;
         try {
