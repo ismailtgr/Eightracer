@@ -30,11 +30,11 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::get('/rekomendasi-beasiswa/saya', [RekomendasiBeasiswaController::class, 'mine']);
         Route::post('/rekomendasi-beasiswa/saya/generate', [RekomendasiBeasiswaController::class, 'generateMine'])->middleware('throttle:5,1');
         Route::post('/chat-beasiswa', [ScholarshipChatController::class, 'mine'])->middleware('throttle:scholarship-chat');
-        Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
-        Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
     });
 
     Route::middleware('administrator')->group(function () {
+        Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
+        Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
         Route::get('/alumni/progress', [AlumniProgressController::class, 'index']);
         Route::get('/alumni/{siswa}/progress', [AlumniProgressController::class, 'showBySiswa'])->whereNumber('siswa');
         Route::get('/alumni/{siswa}/timeline', [AlumniProgressController::class, 'timeline'])->whereNumber('siswa');
