@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\WaliKelasController;
 use App\Http\Controllers\Api\AlumniImportController;
 use App\Http\Controllers\Api\AsesmenImportController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SchoolAuthController;
 use App\Http\Controllers\Api\NilaiRaporImportController;
 use App\Http\Controllers\Api\Siswa\DirektoriSiswaController;
 use App\Http\Controllers\Api\Siswa\EvaluasiNilaiController;
@@ -24,9 +25,9 @@ use App\Http\Controllers\Api\AlumniController;
 use App\Http\Controllers\Api\AlumniStatistikController;
 use App\Http\Controllers\Api\RasionalisasiController;
 
-Route::post('/register',         [AuthController::class, 'register']);
-Route::post('/login',            [AuthController::class, 'login'])->name('login');
-Route::get('/auth/daftar-siswa', [AuthController::class, 'daftarSiswa']);
+Route::post('/register',         [SchoolAuthController::class, 'register']);
+Route::post('/login',            [SchoolAuthController::class, 'login'])->name('login');
+Route::get('/auth/daftar-siswa', [SchoolAuthController::class, 'daftarSiswa']);
 
 Route::get('/perguruan-tinggi', [PerguruanTinggiController::class, 'index']);
 Route::get('/alumni/statistik', [AlumniStatistikController::class, 'index']);
@@ -45,7 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me',      [AuthController::class, 'me']);
+    Route::get('/me',      [SchoolAuthController::class, 'me']);
 });
 
 Route::middleware(['auth:sanctum', 'role:administrator,guru'])->group(function () {
