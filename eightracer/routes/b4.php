@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AlumniAdmissionEditorController;
 use App\Http\Controllers\Api\AlumniDirectoryController;
 use App\Http\Controllers\Api\AlumniProgressController;
 use App\Http\Controllers\Api\AlumniProgressEditorController;
+use App\Http\Controllers\Api\ScholarshipPatternController;
 use App\Http\Controllers\Api\ScholarshipSourceController;
 use App\Http\Controllers\Api\StudyTracerController;
 use App\Http\Middleware\RequireStudent;
@@ -12,6 +13,7 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
     Route::middleware(RequireStudent::class)->group(function () {
         Route::get('/jejak-alumni', [StudyTracerController::class, 'studentIndex']);
         Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'studentShow'])->whereNumber('id');
+        Route::get('/pola-alumni', [ScholarshipPatternController::class, 'published']);
     });
 
     Route::middleware('administrator')->group(function () {
@@ -29,5 +31,9 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::post('/alumni/{id}/progress-imports/{batch}/commit', [AlumniProgressEditorController::class, 'commit'])->whereNumber('id')->whereUuid('batch')->middleware('throttle:bulk-commit');
         Route::get('/riwayat-beasiswa-sumber', [ScholarshipSourceController::class, 'index']);
         Route::get('/riwayat-beasiswa-sumber/ringkasan', [ScholarshipSourceController::class, 'summary']);
+        Route::patch('/siswa/{siswa}/izin-analitik', [ScholarshipPatternController::class, 'consent'])->whereNumber('siswa');
+        Route::get('/analitik-beasiswa/pola', [ScholarshipPatternController::class, 'cohorts']);
+        Route::post('/analitik-beasiswa/pola', [ScholarshipPatternController::class, 'create']);
+        Route::patch('/analitik-beasiswa/pola/{id}/publikasi', [ScholarshipPatternController::class, 'publish'])->whereNumber('id');
     });
 });
