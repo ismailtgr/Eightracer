@@ -158,9 +158,25 @@ class EligibilitasEngineController extends Controller
                     $skorRawPresensi = $count > 0 ? ($totalKehadiran / $count) : 0.0;
                 }
 
-                // Skor karakter: baseline 100.0 dikurangi akumulasi poin pelanggaran disiplin
-                $poinPengurang = (int) $siswa->catatanKarakter->sum('poin_disiplin');
-                $skorRawKarakter = max(0.0, min(100.0, 100.0 - $poinPengurang));
+                // Skor karakter: bedakan nilai kuantitatif positif (misal 85-95) dari poin pelanggaran
+                $skorPositifList = [];
+                $poinPenalti = 0.0;
+                foreach ($siswa->catatanKarakter as $ck) {
+                    $poin = (float) ($ck->poin_disiplin ?? 0);
+                    $jenis = strtolower(trim((string) ($ck->jenis_catatan ?? '')));
+                    $isPelanggaran = $poin < 0 || (bool) preg_match('/(pelanggaran|sanksi|peringatan|terlambat|alpa|bolos|skorsing|kurang)/i', $jenis);
+
+                    if ($isPelanggaran) {
+                        $poinPenalti += abs($poin);
+                    } elseif ($poin >= 50.0) {
+                        $skorPositifList[] = min(100.0, $poin);
+                    }
+                }
+
+                $basisKarakter = ! empty($skorPositifList)
+                    ? (array_sum($skorPositifList) / count($skorPositifList))
+                    : 100.0;
+                $skorRawKarakter = max(0.0, min(100.0, $basisKarakter - $poinPenalti));
 
                 // Skor organisasi: nilai jabatan tertinggi ditambah bonus keaktifan
                 $skorRawOrganisasi = 0.0;
@@ -216,10 +232,22 @@ class EligibilitasEngineController extends Controller
             }
 
             usort($kalkulasiData, function ($a, $b) {
-                return $b['total_skor_akhir'] <=> $a['total_skor_akhir'];
+                $cmp = $b['total_skor_akhir'] <=> $a['total_skor_akhir'];
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+                $cmpRapor = $b['skor_raw_rapor'] <=> $a['skor_raw_rapor'];
+                if ($cmpRapor !== 0) {
+                    return $cmpRapor;
+                }
+                return $b['skor_raw_tka'] <=> $a['skor_raw_tka'];
             });
 
-            $kuota = (int) $periode->kuota_siswa;
+            $kuota40Persen = max(1, (int) ceil(count($kalkulasiData) * 0.4));
+            $kuotaPeriode = (int) $periode->kuota_siswa;
+            $kuota = ($kuotaPeriode > 0 && $kuotaPeriode < count($kalkulasiData))
+                ? min($kuotaPeriode, $kuota40Persen)
+                : $kuota40Persen;
             $now = Carbon::now();
             $hasilResponse = [];
 
