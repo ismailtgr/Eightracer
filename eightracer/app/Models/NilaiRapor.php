@@ -16,12 +16,27 @@ class NilaiRapor extends Model
         'mata_pelajaran_id',
         'semester',
         'nilai_akhir',
+        'nilai_input_siswa',
+        'nilai_terverifikasi',
+        'status_validasi',
+        'catatan_wali_kelas',
+        'nama_wali_kelas',
+        'divalidasi_oleh',
+        'divalidasi_pada',
+        'tenggat_revisi',
+        'bukti_rapor',
+        'diperbarui_pada',
     ];
 
     protected function casts(): array
     {
         return [
-            'nilai_akhir' => 'decimal:2',
+            'nilai_akhir'         => 'decimal:2',
+            'nilai_input_siswa'   => 'decimal:2',
+            'nilai_terverifikasi' => 'decimal:2',
+            'tenggat_revisi'      => 'date:Y-m-d',
+            'divalidasi_pada'     => 'datetime',
+            'diperbarui_pada'     => 'datetime',
         ];
     }
 
@@ -33,5 +48,10 @@ class NilaiRapor extends Model
     public function mataPelajaran(): BelongsTo
     {
         return $this->belongsTo(MataPelajaran::class, 'mata_pelajaran_id');
+    }
+
+    public function validatorWaliKelas(): BelongsTo
+    {
+        return $this->belongsTo(Guru::class, 'divalidasi_oleh');
     }
 }
