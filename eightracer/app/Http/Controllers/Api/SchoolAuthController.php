@@ -75,6 +75,7 @@ class SchoolAuthController extends Controller
 
     public function forgot(Request $r, OtpService $otp)
     {
+        abort_unless(config('security.password_reset_enabled') && filled(config('security.password_reset_url')), 503, 'Pemulihan kata sandi belum tersedia.');
         $d = $r->validate(['email' => 'required|email:rfc|max:255']);
         $email = mb_strtolower(trim($d['email']));
         $u = User::where('email', $email)->whereNotNull('email_verified_at')->first();

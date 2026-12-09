@@ -4,95 +4,125 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Siswa;
-use App\Models\User;
+use App\Services\Beasiswa\ActiveScholarshipStudents;
+use App\Services\School\ScholarshipRecipients;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class SiswaAdminController extends Controller
 {
+    private function plainTextRule(): \Closure
+    {
+        return static function ($attribute, $value, $fail): void {
+            if (is_string($value) && (str_contains($value, "\0")
+                || preg_match('/<\s*\/?\s*[a-z][^>]*>|&lt;\s*\/?\s*[a-z][^&]*&gt;|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/i', $value))) {
+                $fail('Format teks tidak valid.');
+            }
+        };
+    }
+
     public function index(Request $request): JsonResponse
     {
+        $filters = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'between:1,100'], 'search' => ['sometimes', 'string', 'max:100'],
+            'aktif_rekomendasi' => ['sometimes', 'boolean'], 'penerima_beasiswa' => ['sometimes', 'boolean'],
+            'rekomendasi_published' => ['sometimes', 'boolean'], 'kelas_id' => ['sometimes', 'integer', 'exists:kelas,id'],
+            'angkatan' => ['sometimes', 'integer', 'between:1900,2200'], 'nama_lengkap' => ['sometimes', 'string', 'max:100'],
+            'nisn' => ['sometimes', 'string', 'max:10'], 'kelas' => ['sometimes', 'string', 'max:100'],
+        ]);
         $query = Siswa::with(['user', 'riwayatKelas.kelas']);
 
-        if ($request->filled('nama_lengkap')) {
-            $query->where('nama_lengkap', 'like', '%' . $request->query('nama_lengkap') . '%');
+        if (filled($filters['search'] ?? null)) {
+            $search = trim((string) $filters['search']);
+            $query->where(fn ($q) => $q->where('nama_lengkap', 'like', "%{$search}%")
+                ->orWhere('nisn', 'like', "%{$search}%")
+                ->orWhere('nis', 'like', "%{$search}%"));
         }
 
-        if ($request->filled('nisn')) {
-            $query->where('nisn', 'like', '%' . $request->query('nisn') . '%');
+        if (filled($filters['nama_lengkap'] ?? null)) {
+            $query->where('nama_lengkap', 'like', '%' . $filters['nama_lengkap'] . '%');
         }
 
-        if ($request->filled('kelas')) {
-            $query->whereHas('riwayatKelas.kelas', function ($q) use ($request) {
-                $q->where('nama_kelas', 'like', '%' . $request->query('kelas') . '%');
+        if (filled($filters['nisn'] ?? null)) {
+            $query->where('nisn', 'like', '%' . $filters['nisn'] . '%');
+        }
+
+        if (filled($filters['kelas'] ?? null)) {
+            $query->whereHas('riwayatKelas.kelas', function ($q) use ($filters) {
+                $q->where('nama_kelas', 'like', '%' . $filters['kelas'] . '%');
             });
         }
 
-        $siswa = $query->paginate(10);
+        if (! empty($filters['aktif_rekomendasi'])) {
+            app(ActiveScholarshipStudents::class)->restrict($query);
+        }
+        if (! empty($filters['penerima_beasiswa'])) {
+            app(ScholarshipRecipients::class)->restrict($query);
+        }
+        if (array_key_exists('rekomendasi_published', $filters)) {
+            $published = filter_var($filters['rekomendasi_published'], FILTER_VALIDATE_BOOLEAN);
+            if ($published) {
+                $query->whereHas('rekomendasiBeasiswa', fn ($q) => $q->where('status_review', 'disetujui'));
+            } else {
+                $query->whereDoesntHave('rekomendasiBeasiswa', fn ($q) => $q->where('status_review', 'disetujui'));
+            }
+        }
+        if (isset($filters['kelas_id'])) {
+            $query->whereHas('riwayatKelas', fn ($q) => $q->where('kelas_id', $filters['kelas_id']));
+        }
+        if (isset($filters['angkatan'])) {
+            $query->where('tahun_lulus', $filters['angkatan']);
+        }
+
+        $siswa = $query->orderBy('nama_lengkap')->paginate((int) ($filters['per_page'] ?? 10));
+
+        $availableFilters = [];
+        if (array_key_exists('rekomendasi_published', $filters)) {
+            $availableFilters = [
+                'cohorts' => Siswa::query()->whereNotNull('tahun_lulus')->distinct()->orderBy('tahun_lulus')->pluck('tahun_lulus')->map(fn ($year) => (string) $year)->values(),
+                'classrooms' => \App\Models\Kelas::query()->orderBy('nama_kelas')->get(['id', 'nama_kelas']),
+            ];
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar data siswa berhasil diambil.',
             'data' => $siswa,
+            ...($availableFilters ? ['filters' => $availableFilters] : []),
         ], 200);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $targetUsername = $request->filled('username') ? $request->input('username') : $request->input('nisn');
-
-        // Pastikan username yang akan dipakai belum ada di tabel users (mencegah HTTP 500 QueryException)
-        if ($targetUsername && User::where('username', $targetUsername)->exists()) {
-            throw ValidationException::withMessages([
-                'username' => ['Username atau NISN "' . $targetUsername . '" sudah terdaftar sebagai akun pengguna.'],
-            ]);
-        }
-
+        abort_if(stripos($request->getContent(), '\\u0000') !== false, 422, 'Format teks tidak valid.');
         $validated = $request->validate([
-            'username' => ['nullable', 'string', 'max:255', 'unique:users,username'],
-            'password' => ['nullable', 'string', 'min:6'],
-            'nisn' => ['required', 'string', 'max:255', 'unique:siswa,nisn'],
-            'nis' => ['nullable', 'string', 'max:255'],
-            'nama_lengkap' => ['required', 'string', 'max:255'],
-            'nama_panggilan' => ['nullable', 'string', 'max:255'],
+            'user_id' => ['prohibited'],
+            'username' => ['prohibited'],
+            'password' => ['prohibited'],
+            'nisn' => ['required', 'string', 'digits:10', 'unique:siswa,nisn'],
+            'nis' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'nama_lengkap' => ['required', 'string', 'max:255', $this->plainTextRule()],
+            'nama_panggilan' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'jenis_kelamin' => ['required', Rule::in(['L', 'P'])],
-            'tempat_lahir' => ['nullable', 'string', 'max:255'],
+            'tempat_lahir' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'tanggal_lahir' => ['nullable', 'date'],
-            'agama' => ['nullable', 'string', 'max:255'],
+            'agama' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'golongan_darah' => ['nullable', 'string', 'max:5'],
-            'alamat_rumah' => ['nullable', 'string'],
-            'tinggal_bersama' => ['nullable', 'string', 'max:255'],
+            'alamat_rumah' => ['nullable', 'string', 'max:2000', $this->plainTextRule()],
+            'tinggal_bersama' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'anak_ke' => ['nullable', 'integer', 'min:1'],
-            'warna_favorit' => ['nullable', 'string', 'max:255'],
-            'makanan_favorit' => ['nullable', 'string', 'max:255'],
-            'bahasa_keseharian' => ['nullable', 'string', 'max:255'],
-            'permainan_online' => ['nullable', 'string', 'max:255'],
-            'permainan_offline' => ['nullable', 'string', 'max:255'],
+            'warna_favorit' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'makanan_favorit' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'bahasa_keseharian' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'permainan_online' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'permainan_offline' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
-            'catatan' => ['nullable', 'string'],
+            'catatan' => ['nullable', 'string', 'max:4000', $this->plainTextRule()],
         ]);
 
-        $siswa = DB::transaction(function () use ($validated, $targetUsername) {
-            $username = $validated['username'] ?? $targetUsername;
-            $password = $validated['password'] ?? 'password123';
-
-            $user = User::create([
-                'username' => $username,
-                'password' => Hash::make($password),
-                'role' => 'siswa',
-            ]);
-
-            unset($validated['username'], $validated['password']);
-            $validated['user_id'] = $user->id;
-
-            return Siswa::create($validated);
-        });
-
-        $siswa->load('user');
+        $siswa = Siswa::create($validated + ['user_id' => null]);
 
         return response()->json([
             'status' => 'success',
@@ -127,6 +157,7 @@ class SiswaAdminController extends Controller
 
     public function update(Request $request, string|int $id): JsonResponse
     {
+        abort_if(stripos($request->getContent(), '\\u0000') !== false, 422, 'Format teks tidak valid.');
         $siswa = Siswa::find($id);
 
         if (! $siswa) {
@@ -137,27 +168,28 @@ class SiswaAdminController extends Controller
         }
 
         $validated = $request->validate([
+            'user_id' => ['prohibited'],
             'username' => ['sometimes', 'nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($siswa->user_id)],
             'password' => ['sometimes', 'nullable', 'string', 'min:6'],
-            'nisn' => ['sometimes', 'string', 'max:255', Rule::unique('siswa', 'nisn')->ignore($siswa->id)],
-            'nis' => ['nullable', 'string', 'max:255'],
-            'nama_lengkap' => ['sometimes', 'string', 'max:255'],
-            'nama_panggilan' => ['nullable', 'string', 'max:255'],
+            'nisn' => ['sometimes', 'string', 'digits:10', Rule::unique('siswa', 'nisn')->ignore($siswa->id)],
+            'nis' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'nama_lengkap' => ['sometimes', 'string', 'max:255', $this->plainTextRule()],
+            'nama_panggilan' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'jenis_kelamin' => ['sometimes', Rule::in(['L', 'P'])],
-            'tempat_lahir' => ['nullable', 'string', 'max:255'],
+            'tempat_lahir' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'tanggal_lahir' => ['nullable', 'date'],
-            'agama' => ['nullable', 'string', 'max:255'],
+            'agama' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'golongan_darah' => ['nullable', 'string', 'max:5'],
-            'alamat_rumah' => ['nullable', 'string'],
-            'tinggal_bersama' => ['nullable', 'string', 'max:255'],
+            'alamat_rumah' => ['nullable', 'string', 'max:2000', $this->plainTextRule()],
+            'tinggal_bersama' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'anak_ke' => ['nullable', 'integer', 'min:1'],
-            'warna_favorit' => ['nullable', 'string', 'max:255'],
-            'makanan_favorit' => ['nullable', 'string', 'max:255'],
-            'bahasa_keseharian' => ['nullable', 'string', 'max:255'],
-            'permainan_online' => ['nullable', 'string', 'max:255'],
-            'permainan_offline' => ['nullable', 'string', 'max:255'],
+            'warna_favorit' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'makanan_favorit' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'bahasa_keseharian' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'permainan_online' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
+            'permainan_offline' => ['nullable', 'string', 'max:255', $this->plainTextRule()],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
-            'catatan' => ['nullable', 'string'],
+            'catatan' => ['nullable', 'string', 'max:4000', $this->plainTextRule()],
         ]);
 
         if ($siswa->user) {

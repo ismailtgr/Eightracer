@@ -162,7 +162,7 @@ class BackendSecurityTest extends TestCase
     {
         $this->signIn($this->account('administrator'));
         foreach (['<script>alert(1)</script>', '&lt;img src=x onerror=alert(1)&gt;', "name\x00"] as $payload) {
-            $this->postJson('/api/siswa', ['nama_lengkap' => $payload])->assertUnprocessable();
+            $this->postJson('/api/siswa', ['nisn' => '0123456789', 'nama_lengkap' => $payload, 'jenis_kelamin' => 'P'])->assertUnprocessable();
         }
         $this->assertDatabaseCount('siswa', 0);
     }
@@ -254,12 +254,14 @@ class BackendSecurityTest extends TestCase
     public function test_production_forces_debug_off_and_rejects_plain_http(): void
     {
         $this->app['env'] = 'production';
-        config(['app.debug' => true, 'session.secure' => false]);
+        config(['app.env' => 'production', 'app.url' => 'http://localhost', 'app.debug' => true, 'session.secure' => false]);
         (new AppServiceProvider($this->app))->boot();
         $this->assertFalse(config('app.debug'));
         $this->assertTrue(config('session.secure'));
-        $this->getJson('/api/me')->assertForbidden()->assertJsonMissingPath('trace');
+        // Pin this request to HTTP: APP_URL on some developer machines points to local HTTPS.
+        $this->getJson('http://localhost/api/me')->assertForbidden()->assertJsonMissingPath('trace');
         $this->app['env'] = 'testing';
+        config(['app.env' => 'testing']);
     }
 
     public function test_xlsx_import_scans_file_and_does_not_publish_alumni_without_consent(): void
