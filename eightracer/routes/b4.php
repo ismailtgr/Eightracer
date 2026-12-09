@@ -12,11 +12,11 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
     Route::middleware(RequireStudent::class)->group(function () {
         Route::get('/jejak-alumni', [StudyTracerController::class, 'studentIndex']);
         Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'studentShow'])->whereNumber('id');
-        Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
-        Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
     });
 
     Route::middleware('administrator')->group(function () {
+        Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
+        Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
         Route::get('/alumni/progress', [AlumniProgressController::class, 'index']);
         Route::get('/alumni/{siswa}/progress', [AlumniProgressController::class, 'showBySiswa'])->whereNumber('siswa');
         Route::get('/alumni/{siswa}/timeline', [AlumniProgressController::class, 'timeline'])->whereNumber('siswa');
