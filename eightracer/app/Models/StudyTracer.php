@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StudyTracer extends Model
 {
@@ -13,13 +14,12 @@ class StudyTracer extends Model
 
     public $timestamps = false;
 
-    protected $fillable = [
+    protected $fillable = ['tahun_masuk_pt', 'tanggal_masuk_pt',
         'siswa_id',
         'perguruan_tinggi_id',
         'buku_alumni_id',
         'strata_pendidikan',
         'program_studi',
-        'program_studi_id',
         'jalur_masuk',
         'sub_jalur_mandiri',
         'pilihan_ke',
@@ -30,21 +30,16 @@ class StudyTracer extends Model
         'is_pelamar_kipk',
         'izinkan_tampil_di_buku',
         'tanggal_pengisian',
-        'peringkat_eligible_pdss',
-        'is_memiliki_sertifikat_snbp',
-        'deskripsi_sertifikat_snbp',
     ];
 
     protected function casts(): array
     {
-        return [
+        return ['tanggal_masuk_pt' => 'date:Y-m-d',
             'nilai_rapor_pendaftaran' => 'float',
             'skor_utbk' => 'float',
             'is_pelamar_kipk' => 'boolean',
             'izinkan_tampil_di_buku' => 'boolean',
             'tanggal_pengisian' => 'date:Y-m-d',
-            'peringkat_eligible_pdss' => 'integer',
-            'is_memiliki_sertifikat_snbp' => 'boolean',
         ];
     }
 
@@ -56,11 +51,6 @@ class StudyTracer extends Model
     public function perguruanTinggi(): BelongsTo
     {
         return $this->belongsTo(PerguruanTinggi::class, 'perguruan_tinggi_id');
-    }
-
-    public function programStudi(): BelongsTo
-    {
-        return $this->belongsTo(ProgramStudi::class, 'program_studi_id');
     }
 
     public function bukuAlumni(): BelongsTo
@@ -81,6 +71,12 @@ class StudyTracer extends Model
     public function alumniProgress(): HasMany
     {
         return $this->hasMany(AlumniProgress::class, 'study_tracer_id');
+    }
+
+    public function latestCurrentProgress(): HasOne
+    {
+        return $this->hasOne(AlumniProgress::class, 'study_tracer_id')
+            ->ofMany(['tanggal_update' => 'max', 'id' => 'max'], fn ($q) => $q->where('is_current', true));
     }
 
     public function prestasi(): BelongsToMany
