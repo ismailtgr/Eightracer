@@ -10,16 +10,38 @@ class SchoolAccess
 {
     public static function canAuthenticate(?User $user): bool
     {
-        return $user !== null && ($user->role === 'administrator' || $user->email_verified_at !== null
-            || ($user->role === 'siswa' && $user->school_provisioned_at !== null && $user->siswa()->exists()));
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->role === 'administrator') {
+            return true;
+        }
+        if ($user->role === 'guru' && $user->guru()->exists()) {
+            return true;
+        }
+        if ($user->role === 'siswa' && $user->siswa()->exists()) {
+            return true;
+        }
+
+        return $user->email_verified_at !== null
+            || ($user->role === 'siswa' && $user->school_provisioned_at !== null && $user->siswa()->exists());
     }
 
     public static function isStaff(?User $user): bool
     {
-        if ($user?->role === 'administrator') {
-            return $user->email_verified_at !== null;
+        if ($user === null) {
+            return false;
         }
-        if (! $user || $user->role !== 'guru' || ! $user->email_verified_at || ! self::schoolEmail($user->email) || ! Schema::hasTable('school_staff_grants')) {
+
+        if ($user->role === 'administrator') {
+            return true;
+        }
+        if ($user->role === 'guru' && $user->guru()->exists()) {
+            return true;
+        }
+
+        if ($user->role !== 'guru' || ! $user->email_verified_at || ! self::schoolEmail((string) $user->email) || ! Schema::hasTable('school_staff_grants')) {
             return false;
         }
 
