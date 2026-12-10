@@ -38,6 +38,31 @@ class SchoolScholarshipAnalytics
             ? 'kip' : 'program:'.substr(hash('sha256', mb_strtolower(trim($label))), 0, 20);
     }
 
+    /** Return filter choices without running the full school analytics aggregation. */
+    public function scholarshipOptions(): array
+    {
+        $labels = ['kip' => self::KIP];
+        $catalogs = BasisDataBeasiswa::query()->orderBy('id')->get(['id', 'nama_beasiswa']);
+        foreach ($catalogs as $catalog) {
+            $labels[(string) $catalog->id] = $catalog->nama_beasiswa;
+        }
+
+        $sources = SchoolScholarshipObservation::query()
+            ->whereNotNull('siswa_id')
+            ->select(['nama_kolom', 'nilai_sumber'])
+            ->cursor();
+        foreach ($sources as $source) {
+            if ($name = self::sourceProgram($source)) {
+                $labels[$this->key($name)] = $name;
+            }
+        }
+
+        return collect($labels)->map(fn ($name, $value) => [
+            'value' => (string) $value,
+            'label' => $name,
+        ])->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+    }
+
     private function bounded($query): Collection
     {
         $rows = $query->limit(50001)->get();

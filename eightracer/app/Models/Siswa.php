@@ -8,9 +8,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class Siswa extends Model
 {
+    /**
+     * Some installations have not received the optional study-track migrations yet.
+     * Keep profile/session serialization available while those modules are absent.
+     */
+    private static array $tableAvailability = [];
+    private static array $columnAvailability = [];
+
     protected $table = 'siswa';
 
     protected $fillable = ['registration_email', 'tanggal_masuk_sekolah', 'tanggal_lulus', 'tahun_lulus',
@@ -285,12 +294,25 @@ class Siswa extends Model
      */
     public function apakahSkSudahTerbit(): bool
     {
-        $skStatus = $this->relationLoaded('skRekomendasiMapel')
+        $hasSkTable = $this->tableAvailable('sk_rekomendasi_mapel');
+        $hasRecommendationTable = $this->tableAvailable('rekomendasi_mapel');
+
+        // The status column was added after the base recommendation table and may
+        // still be pending in a shared database. Do not let profile/login fail there.
+        if ($hasRecommendationTable && ! $this->columnAvailable('rekomendasi_mapel', 'status')) {
+            return false;
+        }
+
+        $skStatus = $hasSkTable && ($this->relationLoaded('skRekomendasiMapel')
             ? $this->skRekomendasiMapel?->status
-            : $this->skRekomendasiMapel()->value('status');
+            : $this->skRekomendasiMapel()->value('status'));
 
         if ($skStatus === 'diterbitkan') {
             return true;
+        }
+
+        if (! $hasRecommendationTable) {
+            return false;
         }
 
         if ($this->relationLoaded('rekomendasiMapel')) {
@@ -307,14 +329,21 @@ class Siswa extends Model
      */
     public function ambilPaket4MapelSk(): Collection
     {
+        if (! $this->tableAvailable('rekomendasi_mapel')) {
+            return collect();
+        }
+
         $skorByMapel = ($this->relationLoaded('rekomendasiMapel')
             ? $this->rekomendasiMapel
             : $this->rekomendasiMapel()->get(['mata_pelajaran_id', 'skor_rekomendasi']))
             ->mapWithKeys(fn ($r) => [(int) $r->mata_pelajaran_id => (float) $r->skor_rekomendasi]);
 
-        $pilihanResmi = ($this->relationLoaded('pilihanMapelSiswa')
-            ? $this->pilihanMapelSiswa
-            : $this->pilihanMapelSiswa()->with('mataPelajaran')->get())
+        $pilihanResmiRows = $this->tableAvailable('pilihan_mapel_siswa')
+            ? ($this->relationLoaded('pilihanMapelSiswa')
+                ? $this->pilihanMapelSiswa
+                : $this->pilihanMapelSiswa()->with('mataPelajaran')->get())
+            : collect();
+        $pilihanResmi = $pilihanResmiRows
             ->pluck('mataPelajaran')
             ->filter()
             ->sortByDesc(fn ($m) => $skorByMapel[(int) $m->id] ?? 0.0)
@@ -334,6 +363,33 @@ class Siswa extends Model
             ->values();
 
         return $top4Rekomendasi;
+    }
+
+    private function tableAvailable(string $table): bool
+    {
+        if (! array_key_exists($table, self::$tableAvailability)) {
+            try {
+                self::$tableAvailability[$table] = Schema::hasTable($table);
+            } catch (Throwable) {
+                self::$tableAvailability[$table] = false;
+            }
+        }
+
+        return self::$tableAvailability[$table];
+    }
+
+    private function columnAvailable(string $table, string $column): bool
+    {
+        $key = $table.'.'.$column;
+        if (! array_key_exists($key, self::$columnAvailability)) {
+            try {
+                self::$columnAvailability[$key] = Schema::hasColumn($table, $column);
+            } catch (Throwable) {
+                self::$columnAvailability[$key] = false;
+            }
+        }
+
+        return self::$columnAvailability[$key];
     }
 
     /**

@@ -14,6 +14,11 @@ class SchoolScholarshipAnalyticsController extends Controller
         return response()->json(['data' => $service->aggregate($request)]);
     }
 
+    public function options(SchoolScholarshipAnalytics $service)
+    {
+        return response()->json(['data' => $service->scholarshipOptions()]);
+    }
+
     public function pdf(Request $request, SchoolScholarshipAnalytics $service)
     {
         $data = $service->aggregate($request);

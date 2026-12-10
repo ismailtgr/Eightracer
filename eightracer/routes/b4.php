@@ -54,6 +54,7 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
         Route::patch('/analitik-beasiswa/pola/{id}/publikasi', [ScholarshipPatternController::class, 'publish'])->whereNumber('id');
         Route::get('/analitik-beasiswa', [AnalyticsController::class, 'index']);
         Route::get('/analitik-beasiswa/export', [AnalyticsController::class, 'export']);
+        Route::get('/analitik-beasiswa/sekolah/options', [SchoolScholarshipAnalyticsController::class, 'options']);
         Route::get('/analitik-beasiswa/sekolah', [SchoolScholarshipAnalyticsController::class, 'index']);
         Route::get('/analitik-beasiswa/sekolah/pdf', [SchoolScholarshipAnalyticsController::class, 'pdf'])->middleware('throttle:book-pdf');
         Route::get('/dashboard/ukt-ipk', [FinancialDashboardController::class, 'index']);

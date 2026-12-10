@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 return new class extends Migration
 {
     private const INDEX = 'basis_data_beasiswa_nama_jenjang_unique';
+    private const MYSQL_KEY = 'nama_jenjang_unique_key';
 
     public function up(): void
     {
@@ -35,11 +36,32 @@ return new class extends Migration
             );
         }
 
+        if (DB::getDriverName() === 'mysql') {
+            // MySQL lama/MariaDB tertentu tidak mendukung functional index.
+            // Hash key generated menjaga panjang indeks kecil dan konsisten di sana.
+            DB::statement("ALTER TABLE basis_data_beasiswa
+                ADD COLUMN ".self::MYSQL_KEY." CHAR(64)
+                    GENERATED ALWAYS AS (
+                        SHA2(CONCAT(
+                            CHAR_LENGTH(LOWER(TRIM(nama_beasiswa))), ':', LOWER(TRIM(nama_beasiswa)),
+                            ':', COALESCE(CHAR_LENGTH(jenjang), 0), ':', COALESCE(jenjang, '')
+                        ), 256)
+                    ) STORED,
+                ADD UNIQUE INDEX ".self::INDEX." (".self::MYSQL_KEY.")");
+
+            return;
+        }
+
         DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (LOWER(TRIM(nama_beasiswa)), COALESCE(jenjang, \'\'))');
     }
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE basis_data_beasiswa DROP INDEX '.self::INDEX.', DROP COLUMN '.self::MYSQL_KEY);
+            return;
+        }
+
         DB::statement('DROP INDEX IF EXISTS '.self::INDEX);
     }
 };
