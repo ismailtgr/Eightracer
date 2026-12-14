@@ -9,6 +9,21 @@ use App\Http\Controllers\Api\Admin\WaliKelasController;
 use App\Http\Controllers\Api\AlumniImportController;
 use App\Http\Controllers\Api\AsesmenImportController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SchoolAuthController;
+use App\Http\Controllers\Api\AlumniFormController;
+use App\Http\Controllers\Api\SiswaController;
+use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\SiswaAdminController;
+use App\Http\Controllers\Api\AlumniAdminController;
+use App\Http\Controllers\Api\ProdiAdminController;
+use App\Http\Controllers\Api\AsesmenController;
+use App\Http\Controllers\Api\AkademikController;
+use App\Http\Controllers\Api\BobotAdminController;
+use App\Http\Controllers\Api\EligibilitasEngineController;
+use App\Http\Controllers\Api\BenchmarkAlumniController;
+use App\Http\Controllers\Api\RankingController;
+use App\Http\Controllers\Api\LaporanEligibilitasController;
+use App\Http\Controllers\Api\ImportExcelController;
 use App\Http\Controllers\Api\NilaiRaporImportController;
 use App\Http\Controllers\Api\Siswa\DirektoriSiswaController;
 use App\Http\Controllers\Api\Siswa\EvaluasiNilaiController;
@@ -18,19 +33,35 @@ use App\Http\Controllers\Api\SiswaImportController;
 use App\Http\Controllers\Api\WaliKelas\PemantauanKelasWaliController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\AlumniFormController;
 use App\Http\Controllers\Api\PerguruanTinggiController;
 use App\Http\Controllers\Api\AlumniController;
 use App\Http\Controllers\Api\AlumniStatistikController;
 use App\Http\Controllers\Api\RasionalisasiController;
+use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\StudentRelatedDataController;
+use App\Http\Controllers\Api\GoogleAuthController;
 
-Route::post('/register',         [AuthController::class, 'register']);
-Route::post('/login',            [AuthController::class, 'login'])->name('login');
-Route::get('/auth/daftar-siswa', [AuthController::class, 'daftarSiswa']);
+Route::post('/register',         [SchoolAuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/register/verify', [SchoolAuthController::class, 'verifyRegistration'])->middleware('throttle:otp-verify');
+Route::post('/login',            [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+Route::post('/forgot-password', [SchoolAuthController::class, 'forgot'])->middleware('throttle:password-reset');
+Route::post('/forgot-password/verify', [SchoolAuthController::class, 'verifyReset'])->middleware('throttle:otp-verify');
+Route::post('/reset-password', [SchoolAuthController::class, 'reset'])->middleware('throttle:password-reset');
+Route::post('/auth/google/challenge', [GoogleAuthController::class, 'challenge'])->middleware('throttle:10,1');
+Route::post('/auth/google', [GoogleAuthController::class, 'login'])->middleware('throttle:login');
+Route::get('/auth/daftar-siswa', [SchoolAuthController::class, 'daftarSiswa']);
+
+// Alias versi baru (path lama tetap dipertahankan agar frontend tidak rusak)
+Route::post('/v1/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::get('/perguruan-tinggi', [PerguruanTinggiController::class, 'index']);
 Route::get('/alumni/statistik', [AlumniStatistikController::class, 'index']);
 
+/*
+|--------------------------------------------------------------------------
+| Semua user terautentikasi (tanpa batasan role spesifik)
+|--------------------------------------------------------------------------
+*/
 Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('alumni-form')->group(function () {
         Route::get('/status', [AlumniFormController::class, 'status']);
@@ -41,11 +72,92 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/snbp', [AlumniFormController::class, 'showSnbp']);
         Route::post('/snbp', [AlumniFormController::class, 'submitSnbp']);
     });
+
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me'])->middleware('token.lifetime');
+    Route::get('/v1/auth/me', [AuthController::class, 'me'])->middleware('token.lifetime');
+    Route::post('/v1/auth/logout', [AuthController::class, 'logout']);
 });
 
-Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me',      [AuthController::class, 'me']);
+// Profile management and password recovery are authenticated-user operations.
+Route::middleware(['auth:sanctum', 'token.lifetime'])->group(function () {
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::patch('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/password/otp', [ProfileController::class, 'passwordOtp'])->middleware('throttle:otp-request');
+    Route::put('/profile/password', [ProfileController::class, 'password'])->middleware('throttle:otp-verify');
+    Route::post('/profile/email/otp', [ProfileController::class, 'emailOtp'])->middleware('throttle:otp-request');
+    Route::post('/profile/email/verify', [ProfileController::class, 'emailVerify'])->middleware('throttle:otp-verify');
+});
+
+// Legacy school data endpoints are restricted to administrators, matching the newer B4 policy.
+Route::middleware(['auth:sanctum', 'administrator'])->group(function () {
+    Route::get('/siswa', [SiswaController::class, 'index']);
+    Route::apiResource('/siswa', SiswaAdminController::class)->except(['index']);
+    Route::post('/alumni/import', [AlumniImportController::class, 'import']);
+    Route::post('/alumni/{id}/progress', [\App\Http\Controllers\Api\AlumniProgressEditorController::class, 'save'])->whereNumber('id');
+    foreach (['orang-tua', 'wali', 'media-sosial', 'bantuan'] as $relation) {
+        Route::get("/siswa/{siswa}/{$relation}", [StudentRelatedDataController::class, 'index'])->defaults('relation', $relation);
+        Route::post("/siswa/{siswa}/{$relation}", [StudentRelatedDataController::class, 'store'])->defaults('relation', $relation);
+    }
+});
+
+/*
+|--------------------------------------------------------------------------
+| B2 — Khusus Administrator (UC-15, UC-16, UC-17, UC-18)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'b2.role:admin'])->group(function () {
+    Route::apiResource('/v1/admin/siswa', SiswaAdminController::class);
+    Route::post('/v1/admin/siswa/{id}/foto', [SiswaAdminController::class, 'uploadFoto']);
+    Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
+    Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
+    Route::apiResource('/v1/admin/users', UserController::class);
+    Route::match(['patch', 'post'], '/v1/admin/users/{id}/toggle-status', [UserController::class, 'toggleStatus']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| B2 — Administrator & Guru BK (UC-08, UC-09, UC-10, UC-11, UC-13, Verifikasi)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'b2.role:admin,bk'])->group(function () {
+    Route::post('/v1/admin/import/excel', [ImportExcelController::class, 'importExcel']);
+    Route::get('/v1/admin/bobot', [BobotAdminController::class, 'getBobot']);
+    Route::put('/v1/admin/bobot', [BobotAdminController::class, 'updateBobot']);
+    Route::post('/v1/admin/engine/kalkulasi-eligibilitas', [EligibilitasEngineController::class, 'kalkulasiOtomatis']);
+    Route::get('/v1/admin/ranking/{siswaId}/detail', [RankingController::class, 'getDetailSkorSiswa']);
+    Route::get('/v1/admin/ranking/export/pdf', [LaporanEligibilitasController::class, 'exportPdf']);
+    Route::get('/v1/admin/ranking/export/excel', [LaporanEligibilitasController::class, 'exportExcel']);
+    Route::match(['patch', 'post'], '/v1/admin/prestasi/{id}/verifikasi', [AkademikController::class, 'verifikasiPrestasi']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| B2 — Data Akademik, Asesmen & Ranking (Administrator, Guru BK, & Siswa)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'b2.role:admin,bk,siswa'])->group(function () {
+    Route::get('/v1/ranking', [RankingController::class, 'getRankingList']);
+    Route::get('/v1/siswa/akademik', [AkademikController::class, 'getAkademik']);
+    Route::post('/v1/siswa/akademik/rapor', [AkademikController::class, 'storeOrUpdateNilaiRapor']);
+    Route::post('/v1/siswa/akademik/prestasi', [AkademikController::class, 'storePrestasi']);
+    Route::post('/v1/siswa/akademik/presensi-karakter', [AkademikController::class, 'storePresensiDanKarakter']);
+    Route::get('/v1/siswa/asesmen', [AsesmenController::class, 'getAsesmen']);
+    Route::post('/v1/siswa/asesmen', [AsesmenController::class, 'storeOrUpdateAsesmen']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| B2 — Khusus Siswa (data hanya milik siswa yang login)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth:sanctum', 'b2.role:siswa'])->group(function () {
+    Route::get('/v1/siswa/profile', [SiswaController::class, 'getProfile']);
+    Route::put('/v1/siswa/profile', [SiswaController::class, 'updateProfile']);
+    Route::put('/v1/siswa/password', [SiswaController::class, 'updatePassword']);
+    Route::get('/v1/siswa/benchmark-alumni', [BenchmarkAlumniController::class, 'compareWithAlumni']);
+    Route::get('/v1/siswa/ranking/detail', [RankingController::class, 'getDetailSkorSiswa']);
+    Route::get('/v1/siswa/eligibilitas', [RankingController::class, 'getDetailSkorSiswa']);
 });
 
 Route::middleware(['auth:sanctum', 'role:administrator,guru'])->group(function () {
@@ -164,16 +276,21 @@ Route::middleware(['auth:sanctum', 'role:guru,administrator'])->group(function (
     Route::put('/wali-kelas/validasi-nilai/{nilaiRapor}/minta-revisi',  [PemantauanKelasWaliController::class, 'mintaRevisi']);
     Route::post('/wali-kelas/siswa/{siswa}/validasi-semua',             [PemantauanKelasWaliController::class, 'validasiSemuaNilaiSiswa']);
 
-    Route::post('/alumni/import', [AlumniImportController::class, 'import']);
     Route::post('/rasionalisasi/hitung-ulang-ambang', [RasionalisasiController::class, 'hitungUlangAmbang']);
-    Route::post('/rasionalisasi/hitung', [RasionalisasiController::class, 'hitung']);
+});
 
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/rasionalisasi/hitung', [RasionalisasiController::class, 'hitung']);
     Route::get('/prodi', [RasionalisasiController::class, 'prodi']);
+    Route::get('/rasionalisasi/siswa', [RasionalisasiController::class, 'cariSiswa']);
     Route::get('/rasionalisasi/profil', [RasionalisasiController::class, 'profil']);
     Route::get('/rasionalisasi/riwayat', [RasionalisasiController::class, 'riwayat']);
 });
+
 Route::prefix('alumni')->group(function () {
     Route::get('/', [AlumniController::class, 'index']);
     Route::get('/filter-options', [AlumniController::class, 'filterOptions']);
-    Route::get('/{id}', [AlumniController::class, 'show']);
+    Route::get('/{id}', [AlumniController::class, 'show'])->whereNumber('id');
 });
+
+require __DIR__.'/b4.php';

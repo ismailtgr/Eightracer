@@ -21,8 +21,8 @@ class PerguruanTinggiController extends Controller
         if (! empty($validated['search'])) {
             $search = trim($validated['search']);
             $query->where(function ($q) use ($search) {
-                $q->where('nama_pt', 'LIKE', "%{$search}%")
-                  ->orWhere('nama_singkat', 'LIKE', "%{$search}%");
+                $q->whereLike('nama_pt', "%{$search}%")
+                  ->orWhereLike('nama_singkat', "%{$search}%");
             });
         }
 

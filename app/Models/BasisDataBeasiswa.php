@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Services\Beasiswa\ScholarshipSchedule;
 
 class BasisDataBeasiswa extends Model
 {
@@ -11,7 +12,21 @@ class BasisDataBeasiswa extends Model
 
     public $timestamps = false;
 
-    protected $fillable = [
+    protected $appends = ['status_program', 'status_pendaftaran'];
+
+    protected $attributes = ['is_active' => true];
+
+    public function getStatusProgramAttribute(): string
+    {
+        return $this->is_active ? 'aktif' : 'diarsipkan';
+    }
+
+    public function getStatusPendaftaranAttribute(): string
+    {
+        return ScholarshipSchedule::registrationStatus($this);
+    }
+
+    protected $fillable = ['durasi', 'satuan_durasi', 'periode_apply', 'program_eligibilitas_id',
         'nama_beasiswa',
         'penyelenggara',
         'deskripsi',
@@ -24,10 +39,10 @@ class BasisDataBeasiswa extends Model
 
     protected function casts(): array
     {
-        return [
+        return ['durasi' => 'decimal:2',
             'tanggal_buka' => 'date:Y-m-d',
             'tanggal_tutup' => 'date:Y-m-d',
-            'is_active' => 'boolean',
+            'is_active' => 'boolean', 'official_policy' => 'array',
         ];
     }
 

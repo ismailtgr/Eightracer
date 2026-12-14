@@ -20,17 +20,17 @@ class AlumniController extends Controller
         ]);
 
         $query = StudyTracer::query()
-            ->with(['siswa', 'perguruanTinggi', 'prestasi']);
+            ->with(['siswa.riwayatKelas.kelas', 'perguruanTinggi', 'prestasi']);
 
         if (! empty($validated['univ'])) {
             $univ = trim($validated['univ']);
             $query->whereHas('perguruanTinggi', function ($q) use ($univ) {
-                $q->where('nama_pt', 'LIKE', "%{$univ}%");
+                $q->whereLike('nama_pt', "%{$univ}%");
             });
         }
 
         if (! empty($validated['prodi'])) {
-            $query->where('program_studi', 'LIKE', '%' . trim($validated['prodi']) . '%');
+            $query->whereLike('program_studi', '%' . trim($validated['prodi']) . '%');
         }
 
         if (! empty($validated['jalur'])) {
@@ -40,7 +40,7 @@ class AlumniController extends Controller
         if (! empty($validated['search'])) {
             $search = trim($validated['search']);
             $query->whereHas('siswa', function ($q) use ($search) {
-                $q->where('nama_lengkap', 'LIKE', "%{$search}%");
+                $q->whereLike('nama_lengkap', "%{$search}%");
             });
         }
 
@@ -63,7 +63,7 @@ class AlumniController extends Controller
 
     public function show($id)
     {
-        $st = StudyTracer::with(['siswa', 'perguruanTinggi', 'prestasi'])->find($id);
+        $st = StudyTracer::with(['siswa.riwayatKelas.kelas', 'perguruanTinggi', 'prestasi'])->find($id);
 
         if (! $st) {
             return response()->json([
@@ -93,11 +93,11 @@ class AlumniController extends Controller
         $base = [
             'id'                 => $st->id,
             'nama'               => $st->siswa->nama_lengkap ?? null,
+            'kelas'              => $st->siswa?->kelasAktif()?->nama_kelas,
             'tahun_lulus'        => $tahunLulus,
             'univ'               => $st->perguruanTinggi->nama_pt ?? null,
             'univ_singkat'       => $st->perguruanTinggi->nama_singkat ?? null,
             'provinsi'           => $st->perguruanTinggi->provinsi ?? null,
-            'jenis_kampus' => $st->perguruanTinggi->jenis_pt ?? null,
             'prodi'              => $st->program_studi,
             'strata'             => $st->strata_pendidikan,
             'jalur_masuk'        => $st->jalur_masuk,

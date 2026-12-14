@@ -3,75 +3,48 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Guru;
-use App\Models\Siswa;
 use App\Models\User;
+use App\Services\Auth\SchoolAccess;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
     public function daftarSiswa()
     {
-        $daftar = Siswa::with('riwayatKelas.kelas')
-            ->orderBy('nama_lengkap')
-            ->get()
-            ->map(fn (Siswa $s) => [
-                'id'           => $s->id,
-                'nisn'         => $s->nisn,
-                'nis'          => $s->nis,
-                'nama_lengkap' => $s->nama_lengkap,
-                'kelas'        => $s->riwayatKelas->last()?->kelas?->nama_kelas ?? '-',
-            ])
-            ->values();
-
-        return response()->json([
-            'daftar_siswa' => $daftar,
-        ]);
+        return response()->json(['message' => 'Pendaftaran mandiri ditutup. Hubungi admin sekolah untuk informasi akun.'], 410);
     }
 
     public function register(Request $request)
     {
-        $validated = $request->validate([
-            'username' => 'required|string|max:255|unique:users,username',
-            'password' => 'required|string|min:8|confirmed',
-            'role'     => 'required|in:administrator,guru,siswa',
-        ]);
-
-        $user = User::create([
-            'username' => $validated['username'],
-            'password' => Hash::make($validated['password']),
-            'role'     => $validated['role'],
-        ]);
-
-        $token = $user->createToken('auth-token')->plainTextToken;
-
-        return response()->json([
-            'message' => 'Registrasi berhasil',
-            'user'    => $user,
-            'token'   => $token,
-        ], 201);
+        return response()->json(['message' => 'Pendaftaran mandiri ditutup. Akun siswa disiapkan oleh admin sekolah.'], 410);
     }
 
     public function login(Request $request)
     {
         $validated = $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
+            'username' => 'required_without_all:email,nisn|nullable|string|max:255|prohibits:email,nisn',
+            'email' => 'required_without_all:username,nisn|nullable|email:rfc|max:255|prohibits:username,nisn',
+            'nisn' => 'required_without_all:username,email|nullable|digits:10|prohibits:username,email',
+            'password' => 'required|string|max:1024',
+            'role' => 'prohibited',
         ]);
 
-        $identifier = trim($validated['username']);
-        $password   = trim($validated['password']);
+        $identifier = trim((string) ($validated['username'] ?? $validated['email'] ?? $validated['nisn']));
+        $password = $validated['password'];
+
+        $siswaHasEmail = Schema::hasColumn('siswa', 'email');
 
         // Cari user berdasarkan username, atau fallback ke NISN/NIS/Nama/Email siswa / NIP guru
         $user = User::with(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas'])
             ->where('username', $identifier)
-            ->orWhereHas('siswa', function ($q) use ($identifier) {
+            ->orWhere('email', mb_strtolower($identifier))
+            ->orWhereHas('siswa', function ($q) use ($identifier, $siswaHasEmail) {
                 $q->where('nisn', $identifier)
                   ->orWhere('nis', $identifier)
-                  ->orWhere('email', $identifier)
+                  ->when($siswaHasEmail, fn ($sub) => $sub->orWhere('email', $identifier))
                   ->orWhere('nama_lengkap', $identifier)
                   ->orWhere('nama_panggilan', $identifier)
                   ->orWhere('nama_lengkap', 'like', "%{$identifier}%");
@@ -81,104 +54,110 @@ class AuthController extends Controller
             })
             ->first();
 
-        // Jika siswa hasil import belum memiliki relasi User, buat dan hubungkan otomatis
-        if (! $user) {
-            $siswaMatch = Siswa::with('riwayatKelas.kelas')
-                ->where('nisn', $identifier)
-                ->orWhere('nis', $identifier)
-                ->orWhere('nama_lengkap', $identifier)
-                ->orWhere('nama_lengkap', 'like', "%{$identifier}%")
-                ->first();
-
-            if ($siswaMatch) {
-                $user = User::firstOrCreate(
-                    ['username' => $siswaMatch->nisn],
-                    [
-                        'password' => password_hash($siswaMatch->nisn, PASSWORD_BCRYPT, ['cost' => 4]),
-                        'role'     => 'siswa',
-                    ]
-                );
-                if ((int) $siswaMatch->user_id !== (int) $user->id) {
-                    $siswaMatch->update(['user_id' => $user->id]);
-                }
-                $user->load(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas']);
-            }
-        }
-
-        // Jika wali kelas / guru belum memiliki relasi User, buat dan hubungkan otomatis
-        if (! $user) {
-            $guruMatch = Guru::with('kelasBinaan')
-                ->where('nip', $identifier)
-                ->first();
-
-            if ($guruMatch) {
-                $user = User::firstOrCreate(
-                    ['username' => $guruMatch->nip],
-                    [
-                        'password' => Hash::make($guruMatch->nip),
-                        'role'     => 'guru',
-                    ]
-                );
-                if ((int) $guruMatch->user_id !== (int) $user->id) {
-                    $guruMatch->update(['user_id' => $user->id]);
-                }
-                $user->load(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas']);
-            }
-        }
-
         $passwordValid = false;
         if ($user) {
-            if (Hash::check($password, $user->password)) {
-                $passwordValid = true;
-            } elseif ($user->role === 'siswa' && $user->siswa) {
-                $validStudentPasswords = array_filter([
-                    $user->siswa->nisn,
-                    $user->siswa->nis,
-                    $user->username,
-                    'password123',
-                    'siswa123',
-                ]);
-                if (in_array($password, $validStudentPasswords, true)) {
-                    $passwordValid = true;
-                }
-            } elseif ($user->role === 'guru' && $user->guru) {
-                $validGuruPasswords = array_filter([
-                    $user->guru->nip,
-                    $user->username,
-                    'password123',
-                    'guru123',
-                    'walikelas123',
-                ]);
-                if (in_array($password, $validGuruPasswords, true)) {
-                    $passwordValid = true;
-                }
-            }
+            $passwordValid = $user->password !== null && Hash::check($password, $user->password);
         }
 
         if (! $user || ! $passwordValid) {
             throw ValidationException::withMessages([
-                'username' => ['Username atau password salah.'],
+                'email' => ['Nama pengguna, email, NISN, atau kata sandi salah.'],
             ]);
+        }
+        abort_unless(SchoolAccess::canAuthenticate($user), 403, 'Akun belum aktif. Hubungi admin sekolah.');
+
+        if (($user->is_active ?? true) === false) {
+            return response()->json([
+                'success' => false,
+                'status'  => 'error',
+                'message' => 'Akun Anda sedang dinonaktifkan oleh Administrator.',
+            ], 403);
         }
 
         // Hapus token lama agar 1 sesi = 1 token
         $user->tokens()->delete();
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $jamBerlaku = $user->role === 'siswa' && ! SchoolAccess::isStaff($user) ? 168 : 72;
+        $expiresAt = now()->addHours($jamBerlaku);
+        $token = $user->createToken('auth-token', ['*'], $expiresAt)->plainTextToken;
+
+        $userPayload = $this->buildUserPayload($user);
+        $formattedUser = $this->formatUser($user);
+        $authUser = $this->sharedAuthUser($user, $userPayload, $formattedUser);
 
         return response()->json([
+            'success' => true,
             'message' => 'Login berhasil',
-            'user'    => $this->formatUser($user),
+            'data'    => [
+                'token' => $token,
+                'user'  => $userPayload,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ],
+            // Gabungkan atribut profil main & key B2 agar semua frontend kompatibel
+            'user'    => $authUser,
             'token'   => $token,
+            'expires_at' => $expiresAt->toIso8601String(),
         ]);
     }
 
     public function me(Request $request)
     {
         $user = $request->user()->load(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas']);
+        $userPayload = $this->buildUserPayload($user);
+        $formattedUser = $this->formatUser($user);
 
         return response()->json([
-            'user' => $this->formatUser($user),
+            'success' => true,
+            'message' => 'Data user berhasil diambil.',
+            'data'    => [
+                'user' => $userPayload,
+            ],
+            'user'    => $this->sharedAuthUser($user, $userPayload, $formattedUser),
+            ...$userPayload,
+            ...$this->sharedAuthUser($user, $userPayload, $formattedUser),
+        ]);
+    }
+
+    /**
+     * Susun data user beserta role dan profil terkait (siswa / guru / administrator).
+     */
+    private function buildUserPayload(User $user): array
+    {
+        $payload = $user->only(['id', 'username', 'role', 'created_at', 'updated_at']);
+
+        if ($user->role === 'siswa') {
+            $siswa = $user->siswa()->with('riwayatKelas.kelas')->first();
+
+            $payload['siswa'] = $siswa ? [
+                'id'           => $siswa->id,
+                'nisn'         => $siswa->nisn,
+                'nama_lengkap' => $siswa->nama_lengkap,
+                'kelas'        => optional(optional($siswa->riwayatKelas->first())->kelas)->nama_kelas,
+            ] : null;
+        } elseif ($user->role === 'administrator') {
+            $payload['administrator'] = $user->administrator;
+        } elseif ($user->role === 'guru') {
+            $payload['guru'] = $user->guru;
+        }
+
+        return $payload;
+    }
+
+    /** Preserve the shared main-auth payload while exposing B4 session metadata. */
+    private function sharedAuthUser(User $user, array $payload, array $formatted): array
+    {
+        $isStaff = SchoolAccess::isStaff($user);
+        $name = $formatted['nama_lengkap'] ?? $user->full_name ?? $user->username;
+
+        return array_merge($payload, $formatted, [
+            'full_name' => $name,
+            'email' => $user->email,
+            'email_verified' => $user->email_verified_at !== null,
+            'school_staff' => $isStaff,
+            'school_role' => $isStaff && $user->role === 'guru' ? 'guru_bk' : $user->role,
+            'account_active' => SchoolAccess::canAuthenticate($user),
+            'school_provisioned' => $user->school_provisioned_at !== null,
+            'password_change_recommended' => $user->school_provisioned_at !== null && $user->school_password_changed_at === null,
         ]);
     }
 

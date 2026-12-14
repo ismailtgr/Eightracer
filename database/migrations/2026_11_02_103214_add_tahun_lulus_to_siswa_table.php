@@ -8,6 +8,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasColumn('siswa', 'tahun_lulus')) {
+            return; // B4 complete_prd_backend already owns this column.
+        }
         Schema::table('siswa', function (Blueprint $table) {
             $table->string('tahun_lulus', 10)->nullable()->after('nisn');
         });
@@ -15,8 +18,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('siswa', function (Blueprint $table) {
-            $table->dropColumn('tahun_lulus');
-        });
+        // Shared with the earlier B4 migration: never drop its column here.
     }
 };
