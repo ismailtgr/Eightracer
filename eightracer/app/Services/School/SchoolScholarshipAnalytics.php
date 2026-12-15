@@ -94,11 +94,53 @@ class SchoolScholarshipAnalytics
             $filter['beasiswa'] = $value;
         }
 
-        $allStudents = $this->bounded(LocalExampleRecords::exclude(Siswa::query())->whereNotNull('tahun_lulus')->select(['id', 'tahun_lulus']));
+        $studentProfiles = $this->bounded(LocalExampleRecords::exclude(Siswa::query())->select(['id', 'tahun_lulus']));
+        $sourceYears = $this->bounded(SchoolScholarshipObservation::query()
+            ->join('study_tracer as source_admission', 'source_admission.id', '=', 'school_scholarship_observations.study_tracer_id')
+            ->whereColumn('source_admission.siswa_id', 'school_scholarship_observations.siswa_id')
+            ->where('source_admission.status_penerimaan', 'diterima')
+            ->select(['school_scholarship_observations.siswa_id', 'school_scholarship_observations.tahun_lulus'])
+            ->distinct());
+        $sourceYearsByStudent = $sourceYears->groupBy('siswa_id')->map(function (Collection $rows): Collection {
+            return $rows->pluck('tahun_lulus')
+                ->map(fn ($year) => (int) $year)
+                ->filter(fn (int $year) => $year >= 1900 && $year <= 2100)
+                ->unique()
+                ->values();
+        });
+        $progressYearsByStudent = $this->bounded(AlumniProgress::query()
+            ->where('is_current', true)->whereNotNull('tahun_lulus')
+            ->select(['siswa_id', 'tahun_lulus'])->distinct())
+            ->groupBy('siswa_id')->map(function (Collection $rows): Collection {
+                return $rows->pluck('tahun_lulus')
+                    ->map(fn ($year) => (int) $year)
+                    ->filter(fn (int $year) => $year >= 1900 && $year <= 2100)
+                    ->unique()
+                    ->values();
+            });
+        $allStudents = $studentProfiles->filter(function (Siswa $student) use ($sourceYearsByStudent, $progressYearsByStudent): bool {
+            if (filled($student->tahun_lulus)) return true;
+
+            $sourceYears = $sourceYearsByStudent->get($student->id, collect());
+            if ($sourceYears->count() > 1) return false;
+            $year = $sourceYears->first();
+            if ($year === null) {
+                $progressYears = $progressYearsByStudent->get($student->id, collect());
+                if ($progressYears->count() !== 1) return false;
+                $year = $progressYears->first();
+            }
+
+            // Use a single recorded source/progress year for this view; never overwrite the profile.
+            $student->setAttribute('tahun_lulus', (string) $year);
+            return true;
+        })->values();
         $allIds = $allStudents->pluck('id');
         $allAdmissions = $this->bounded(StudyTracer::where('status_penerimaan', 'diterima')
             ->whereIn('siswa_id', $allIds)->with('perguruanTinggi:id,nama_pt'));
-        $allSources = $this->bounded(SchoolScholarshipObservation::whereIn('siswa_id', $allIds));
+        $studentYears = $allStudents->mapWithKeys(fn (Siswa $student) => [(int) $student->id => (int) $student->tahun_lulus]);
+        $allSources = $this->bounded(SchoolScholarshipObservation::whereIn('siswa_id', $allIds))
+            ->filter(fn (SchoolScholarshipObservation $source) => (int) $source->tahun_lulus === ($studentYears[(int) $source->siswa_id] ?? null))
+            ->values();
         $progress = $this->bounded(AlumniProgress::where('is_current', true)->whereIn('siswa_id', $allIds)
             ->whereIn('study_tracer_id', $allAdmissions->pluck('id'))->with('alumniProgressBeasiswa.beasiswa')
             ->orderByDesc('tanggal_update')->orderByDesc('id'));

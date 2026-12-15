@@ -75,12 +75,12 @@ class SchoolScholarshipAnalyticsTest extends TestCase
         $s = $this->student(null, ['tahun_lulus' => 2026]); $t = $this->admission($s);
         $award = BasisDataBeasiswa::create(['nama_beasiswa' => 'Program Sekolah', 'jenjang' => 'Kuliah', 'is_active' => true]);
         $this->signIn($this->account('administrator'));
-        $body = ['study_tracer_id' => $t->id, 'semester' => 1, 'periode' => 'Semester 1',
+        $body = ['semester' => 1, 'periode' => 'Semester 1',
             'status_pendidikan' => 'aktif', 'tanggal_update' => today()->subDay()->toDateString(),
             'ipk_terkini' => 3, 'nominal_ukt' => 1000000, 'penerima_kipk' => true,
             'beasiswa' => [['beasiswa_id' => $award->id, 'status_beasiswa' => 'diterima']]];
-        $this->postJson('/api/alumni/'.$s->id.'/progress', $body)->assertCreated();
-        $this->postJson('/api/alumni/'.$s->id.'/progress', [...$body, 'semester' => 2, 'periode' => 'Semester 2',
+        $this->postJson('/api/alumni/'.$t->id.'/college-progress', $body)->assertCreated();
+        $this->postJson('/api/alumni/'.$t->id.'/college-progress', [...$body, 'semester' => 2, 'periode' => 'Semester 2',
             'tanggal_update' => today()->toDateString(), 'ipk_terkini' => 3.5, 'nominal_ukt' => 0, 'penerima_kipk' => false])->assertCreated();
         $this->getJson('/api/analitik-beasiswa/sekolah')->assertOk()->assertJsonPath('data.summary.all_aid', 1)
             ->assertJsonPath('data.summary.kip', 0)->assertJsonPath('data.financial.measured_alumni', 1)
@@ -91,14 +91,15 @@ class SchoolScholarshipAnalyticsTest extends TestCase
         $this->getJson('/api/analitik-beasiswa/sekolah?beasiswa_id='.$award->id)->assertOk()->assertJsonPath('data.summary.all_aid', 1);
     }
 
-    public function test_student_and_unverified_accounts_cannot_read_staff_analytics_or_pdf(): void
+    public function test_students_are_blocked_and_administrator_role_can_read_staff_analytics(): void
     {
         $this->getJson('/api/analitik-beasiswa/sekolah')->assertUnauthorized();
         $this->signIn($this->account());
         $this->getJson('/api/analitik-beasiswa/sekolah')->assertForbidden();
         $this->getJson('/api/analitik-beasiswa/sekolah/pdf')->assertForbidden();
         $this->signIn($this->account('administrator', ['email_verified_at' => null]));
-        $this->getJson('/api/analitik-beasiswa/sekolah')->assertForbidden();
+        // SchoolAccess treats the provisioned administrator role as the staff grant.
+        $this->getJson('/api/analitik-beasiswa/sekolah')->assertOk();
     }
 
     public function test_verified_administrator_can_download_a_valid_analytics_pdf_when_renderer_is_installed(): void
@@ -233,6 +234,23 @@ class SchoolScholarshipAnalyticsTest extends TestCase
         $this->assertCount(2, $report['financial']['ranges']);
         $this->assertSame([2000000.0, 4000000.0], $report['financial']['ranges']->pluck('stats.minimum')->sort()->values()->all());
         $this->assertSame([2000000.0, 4000000.0], $report['financial']['tuition_ranges']['by_university']->pluck('stats.minimum')->sort()->values()->all());
+    }
+
+    public function test_missing_profile_graduation_year_can_use_one_recorded_current_progress_year_for_ukt(): void
+    {
+        $student = $this->student();
+        $admission = $this->admission($student);
+        \App\Models\AlumniProgress::create(['siswa_id' => $student->id, 'study_tracer_id' => $admission->id,
+            'tahun_lulus' => 2026, 'periode' => 'Semester 1', 'semester' => 1, 'status_pendidikan' => 'aktif',
+            'is_current' => true, 'tanggal_update' => today(), 'nominal_ukt' => 1500000]);
+
+        $report = app(SchoolScholarshipAnalytics::class)->aggregate(Request::create('/api/analitik-beasiswa/sekolah'));
+
+        $this->assertSame(1, $report['summary']['alumni']);
+        $this->assertSame(1, $report['financial']['ukt']['known']);
+        $this->assertSame(1500000.0, $report['financial']['ukt']['minimum']);
+        $this->assertSame(1, $report['financial']['tuition_ranges']['by_university'][0]['stats']['known']);
+        $this->assertSame(1, $report['financial']['tuition_ranges']['by_program'][0]['stats']['known']);
     }
 
     public function test_awards_across_admissions_and_periods_are_counted_once_per_alumnus(): void

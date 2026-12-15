@@ -27,7 +27,10 @@ class ScholarshipChatController extends Controller
         }
         if ($profileMaintenance) unset($input['beasiswa_id']);
         $s = $r->user()->siswa;
-        abort_unless($s, 404);
+        if (! $s) {
+            abort_if($personal, 404, 'Akun belum terhubung dengan data siswa. Hubungi Admin Sekolah atau Guru BK untuk memeriksa akun.');
+            return response()->json(['data' => $service->general($input)]);
+        }
         return response()->json(['data' => $service->answer($s, $input)]);
     }
 
