@@ -139,6 +139,7 @@ class ScholarshipGeneralGuidance
             $preparationIntro = 'Untuk **'.$selectedName.'**, katalog sekolah belum tentu mencatat semua dokumen. Berikut yang diketahui dari data program; dokumen wajib harus mengikuti pengumuman penyelenggara.';
         }
         $intro = match ($intent) {
+            'selection' => 'Memilih beasiswa sebaiknya dimulai dari kecocokan kebutuhan dan ketentuan resmi, bukan dari nama program atau skor saja. Ini langkah yang bisa kamu pakai:',
             'recommendation' => 'Kamu menanyakan beasiswa yang mungkin cocok. Data profil belum cukup untuk menilai kecocokan, jadi aku tidak menampilkan skor. Berikut program dalam katalog sebagai informasi umum untuk jenjang yang dipilih.',
             'availability' => $scheduleNote ?? 'Berikut program beasiswa yang tercatat di katalog sekolah. Status dan jadwalnya mengikuti tanggal yang tersimpan.',
             'requirements' => 'Berikut persyaratan yang tercatat untuk program beasiswa. Bagian yang belum ada di katalog perlu diperiksa pada pengumuman resmi.',
@@ -146,12 +147,16 @@ class ScholarshipGeneralGuidance
             'schedule' => $scheduleNote ?? 'Berikut program dengan jadwal yang tercatat sedang dibuka atau akan datang. Jadwal yang belum tercatat tidak ditebak.',
             'registration' => 'Berikut cara melanjutkan pendaftaran berdasarkan informasi yang tercatat. Pastikan mengikuti petunjuk terbaru penyelenggara.',
             'preparation' => $preparationIntro,
+            'benefit' => 'Berikut ringkasan manfaat yang tertulis di katalog. Nominal yang tidak tercatat tidak akan ditebak.',
             default => 'Data profilmu belum cukup untuk menghitung kecocokan pribadi, jadi aku tidak menampilkan skor. Berikut gambaran program yang tercatat di katalog sekolah.',
         };
         $parts = [$intro];
+        if ($intent === 'selection') {
+            $parts[] = "1. Tentukan jenjang dan tujuanmu, misalnya bantuan biaya atau dukungan prestasi.\n2. Cocokkan syarat resmi dengan data dan keadaanmu. Syarat yang belum tercatat di katalog perlu dicek di pengumuman penyelenggara.\n3. Periksa jadwal, cakupan bantuan, durasi, kewajiban penerima, dan tautan pendaftaran resmi.\n4. Prioritaskan program yang syaratnya paling mungkin kamu penuhi, lalu siapkan dokumen sesuai pengumuman.\n5. Kalau informasi profil atau syarat belum jelas, tanyakan ke Guru BK sebelum mendaftar.";
+        }
         $sources = $suggestions = [];
         $currentGroup = null;
-        $limit = in_array($intent, ['requirements', 'profile', 'schedule', 'availability', 'registration', 'recommendation'], true) ? 6 : 3;
+        $limit = in_array($intent, ['requirements', 'profile', 'schedule', 'availability', 'registration', 'recommendation', 'selection', 'benefit'], true) ? 6 : 3;
         foreach (array_slice($programs, 0, $limit) as $p) {
             if (!empty($p['guidance_group']) && $currentGroup !== $p['guidance_group']) {
                 $parts[] = '**'.$p['guidance_group'].'**';
@@ -191,6 +196,10 @@ class ScholarshipGeneralGuidance
                 $entry .= "\nJenjang: ".$this->plain($p['jenjang'] ?? 'Belum dicatat').'.'
                     ."\nDokumen wajib belum dicatat di katalog. Sebagai persiapan awal, rapikan rapor, identitas, dan bukti kegiatan yang sudah ada; pastikan daftar dokumen wajib pada pengumuman resmi sebelum mengirim berkas."
                     .($criteria ? "\nKriteria yang tercatat: ".implode('; ', array_map(fn ($c) => $this->plain($c['nama_kriteria'] ?? 'Kriteria').': '.$this->plain($c['operator'] ?? '').' '.$this->plain($c['nilai_kriteria'] ?? ''), $criteriaRows)) : "\nKriteria program juga belum dirinci di katalog.");
+            } elseif ($intent === 'benefit') {
+                $entry .= "\nJenjang: ".$this->plain($p['jenjang'] ?? 'Belum dicatat').'.'
+                    ."\nManfaat yang tercatat: ".($this->plain($p['deskripsi'] ?? '') ?: 'Belum dirinci di katalog.')
+                    ."\nNominal bantuan tidak tersedia sebagai data terpisah di katalog; pastikan rincian pada pengumuman resmi penyelenggara.";
             } else {
                 $entry .= "\nPenyelenggara: ".($this->plain($p['penyelenggara'] ?? '') ?: 'Belum tersedia di katalog.')
                     ."\nJenjang: ".$this->plain($p['jenjang'] ?? 'Belum dicatat').'.'
@@ -207,6 +216,7 @@ class ScholarshipGeneralGuidance
                 'availability', 'schedule' => 'Belum ada program beasiswa aktif yang dapat ditampilkan dari katalog sekolah. Status pembukaan tidak bisa disimpulkan tanpa data program dan tanggal yang tercatat.',
                 'requirements' => 'Katalog belum mencatat persyaratan untuk program yang sesuai. Periksa situs resmi penyelenggara sebelum menyiapkan berkas.',
                 'profile' => 'Belum ada syarat yang terpetakan ke data profil untuk jenjang tersebut. Lengkapi data akademik dan biodata melalui sekolah, lalu periksa kembali.',
+                'benefit' => 'Belum ada rincian manfaat beasiswa di katalog sekolah. Periksa pengumuman resmi penyelenggara atau tanyakan kepada Guru BK.',
                 default => 'Belum ada program aktif yang dapat ditampilkan dari katalog.',
             };
         }
@@ -233,11 +243,13 @@ class ScholarshipGeneralGuidance
     private function questionIntent(string $question): string
     {
         return match (true) {
+            (bool) preg_match('/(?:(?:bagaimana|gimana)\s+)?(?:cara\s+)?(?:memilih|milih|menentukan|nentukan|pilih)\s+(?:program\s+)?beasiswa|tips\s+memilih\s+beasiswa|beasiswa\s+mana\s+yang\s+(?:sebaiknya\s+)?dipilih/iu', $question) => 'selection',
             (bool) preg_match('/profil.*(?:lengkap|dilengkapi|kurang|isi)|data.*profil|informasi profil|data apa.*(?:isi|lengkap)/iu', $question) => 'profile',
             (bool) preg_match('/syarat|persyaratan|kriteria|ketentuan|dokumen wajib/iu', $question) => 'requirements',
             (bool) preg_match('/dokumen|berkas|persiap|siapkan|mulai dari mana/iu', $question) => 'preparation',
             (bool) preg_match('/kapan|jadwal|tanggal|tenggat|deadline|dibuka|masih buka/iu', $question) => 'schedule',
             (bool) preg_match('/cara mendaftar|bagaimana daftar|langkah pendaftaran|proses pendaftaran/iu', $question) => 'registration',
+            (bool) preg_match('/nominal|jumlah bantuan|manfaat|cakupan|benefit|uang beasiswa|berapa.*(?:beasiswa|bantuan)/iu', $question) => 'benefit',
             (bool) preg_match('/(?:beasiswa|program).{0,50}(?:cocok|sesuai|rekomendasi)|(?:aku|saya).{0,45}(?:cocok|sesuai).{0,35}beasiswa|rekomendasi.{0,35}beasiswa/iu', $question) => 'recommendation',
             (bool) preg_match('/tersedia|beasiswa apa|program apa|jenjangku|jenjang saya/iu', $question) => 'availability',
             default => 'overview',

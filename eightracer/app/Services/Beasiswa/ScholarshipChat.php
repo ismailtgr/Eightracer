@@ -17,20 +17,56 @@ class ScholarshipChat
     {
         $data=app(StudentScholarshipCatalog::class)->program($program->load('kriteriaKelayakanBeasiswa'),true,$localPreview);
         $name=strip_tags($data['name']);
-        $answer="Yuk, kenali **".$name."**! 🎓\n\n**Penyelenggara:**\n".($data['provider']??'Informasi penyelenggara belum tersedia.');
-        if(preg_match('/penerima|alumni/iu',$question)) {
+        $answer="Yuk, kenali **".$name."**! 🎓\n\n**Penyelenggara:**\n".($data['provider']??'Informasi penyelenggara belum tersedia.')
+            ."\n**Jenjang:**\n".($data['level']??'Belum dicatat di katalog.');
+        if($data['duration']!==null) $answer.="\n**Durasi:**\n".$data['duration'].' '.($data['durationUnit']??'');
+        if(filled($data['description'])) $answer.="\n\n**Ringkasan program:**\n".$data['description'];
+
+        $askedRecipients=(bool)preg_match('/penerima|alumni/iu',$question);
+        $askedRequirements=(bool)preg_match('/syarat|persyaratan|kriteria|kelayakan|untuk siapa|siapa yang bisa/iu',$question);
+        $askedSchedule=(bool)preg_match('/kapan|jadwal|tanggal|tenggat|deadline|masih buka|sedang dibuka/iu',$question);
+        $askedRegistration=(bool)preg_match('/cara mendaftar|bagaimana daftar|langkah pendaftaran|proses pendaftaran|tautan|link pendaftaran/iu',$question);
+        $askedPreparation=(bool)preg_match('/persiap|dokumen|berkas|siapkan/iu',$question);
+        $askedBenefit=(bool)preg_match('/nominal|jumlah bantuan|manfaat|cakupan|benefit|uang beasiswa|berapa.*(?:beasiswa|bantuan)/iu',$question);
+        $askedSelection=(bool)preg_match('/(?:(?:bagaimana|gimana)\s+)?(?:cara\s+)?(?:memilih|milih|menentukan|nentukan|pilih)\s+(?:program\s+)?beasiswa|tips\s+memilih\s+beasiswa/iu',$question);
+
+        if($askedRecipients) {
             $rows=array_map(fn($a)=>'- '.$a['name'].' — '.($a['university']??'-').', '.($a['program']??'-'),$data['recipients']['data']);
             $answer.="\n\n**Penerima dari SMA 8:**\n".($rows?implode("\n",$rows):'Data penerima belum tersedia untuk ditampilkan.');
-        } elseif(preg_match('/syarat|kriteria|dokumen|kelayakan|untuk siapa|siapa yang bisa/iu',$question)) {
+            if($data['recipients']['total']>count($data['recipients']['data'])) $answer.="\nMenampilkan ".count($data['recipients']['data']).' dari '.$data['recipients']['total'].' penerima yang tercatat.';
+        }
+        if($askedRequirements) {
             $rows=array_map(fn($c)=>'- '.$c['name'].': '.$c['operator'].' '.$c['required'],$data['criteria']);
-            $answer.="\n\n**Persyaratan Umum:**\n".($rows?implode("\n",$rows):'Persyaratan mengikuti ketentuan resmi penyelenggara.');
-        } elseif(preg_match('/kapan|jadwal|tanggal|tenggat|deadline|masih buka/iu',$question)) {
-            $answer.="\n\n**Jadwal Pendaftaran:**\n".($data['opens']||$data['closes']?implode(' – ',array_filter([$data['opens'],$data['closes']])):($data['period']??'Tanggal belum tercatat di katalog.'));
-        } elseif(preg_match('/cara mendaftar|bagaimana daftar|langkah pendaftaran|proses pendaftaran/iu',$question)) {
-            $answer.="\n\n**Cara Mendaftar:**\n".($data['registrationUrl']?'Buka situs pendaftaran penyelenggara: '.$data['registrationUrl']:'Tautan pendaftaran belum tercatat. Cari pengumuman melalui kanal resmi penyelenggara.')."\nPeriksa syarat dan jadwal sebelum mengirim formulir.";
-        } elseif(preg_match('/persiap|siapkan|pendaftar|mendaftar/iu',$question)) {
+            $answer.="\n\n**Persyaratan Umum:**\n".($rows?implode("\n",$rows):'Rincian syarat belum dicatat di katalog. Periksa pengumuman resmi penyelenggara.');
+        }
+        if($askedSchedule) {
+            $answer.="\n\n**Jadwal pendaftaran:**\n".($data['opens']||$data['closes']?implode(' – ',array_filter([$data['opens'],$data['closes']])):($data['period']?:'Tanggal belum tercatat di katalog.'));
+            $answer.="\nStatus ini mengikuti catatan katalog, bukan konfirmasi langsung dari penyelenggara.";
+        }
+        if($askedRegistration) {
+            $source=$data['officialSources'][0]??null;
+            $answer.="\n\n**Cara mendaftar:**\n".($data['registrationUrl']?'Buka tautan pendaftaran: '.$data['registrationUrl']:'Tautan pendaftaran belum dicatat. Cari pengumuman melalui kanal resmi penyelenggara.')
+                ."\nPeriksa syarat dan jadwal terbaru sebelum mengirim formulir.";
+            if($source) $answer.="\nSumber informasi: ".$source['label'].' — '.$source['url'];
+        }
+        if($askedPreparation) {
             $answer.="\n\n**Persiapan Umum:**\n- Siapkan salinan rapor dan identitas.\n- Periksa dokumen wajib pada ketentuan resmi penyelenggara.\n- Catat jadwal dan tata cara pendaftaran.\n\nDaftar ini merupakan panduan persiapan umum.";
-        } else $answer.="\n\n**Tentang Beasiswa:**\n".($data['description']??'Rincian program belum tersedia.');
+        }
+        if($askedBenefit) {
+            $answer.="\n\n**Manfaat atau nominal bantuan:**\n".(filled($data['description'])?'Rincian manfaat yang tercatat: '.$data['description']:'Nominal atau cakupan bantuan belum dicatat secara terpisah di katalog. Periksa pengumuman resmi penyelenggara.');
+            if(filled($data['description'])) $answer.="\nNominal khusus yang tidak disebutkan di ringkasan perlu dipastikan melalui pengumuman resmi.";
+        }
+        if($askedSelection) {
+            $answer.="\n\n**Cara menilai program ini:**\n- Cocokkan jenjang dan persyaratan yang tercatat dengan keadaanmu."
+                ."\n- Periksa periode pendaftaran dan cakupan bantuan pada pengumuman resmi."
+                ."\n- Bandingkan durasi, kewajiban penerima, dan dokumen yang diminta dengan pilihan lain."
+                ."\n- Kalau syarat belum lengkap di katalog, tanyakan ke Guru BK atau penyelenggara sebelum memutuskan. Ini panduan memilih, bukan penilaian kelayakan pribadi.";
+        }
+        if(!$askedRecipients&&!$askedRequirements&&!$askedSchedule&&!$askedRegistration&&!$askedPreparation&&!$askedBenefit&&!$askedSelection) {
+            $criteria=array_map(fn($c)=>'- '.$c['name'].': '.$c['operator'].' '.$c['required'],$data['criteria']);
+            $answer.="\n\n**Syarat yang tercatat:**\n".($criteria?implode("\n",$criteria):'Rincian syarat belum dicatat di katalog.');
+            $answer.="\n\n**Periode pendaftaran:**\n".($data['opens']||$data['closes']?implode(' – ',array_filter([$data['opens'],$data['closes']])):($data['period']?:'Belum dicatat di katalog.'));
+        }
         $period=$data['opens']||$data['closes']?implode(' – ',array_filter([$data['opens'],$data['closes']])):($data['period']??'Menunggu jadwal resmi.');
         $answer.="\n\n**Periode Pendaftaran:**\n".$period."\n\n**Langkah Berikutnya:**\n- Periksa ketentuan dan jadwal resmi penyelenggara.\n- Jika ingin mengetahui kecocokan pribadi, minta perhitungan berdasarkan profilmu.";
         return ['answer'=>$answer,'llm_used'=>false,'status'=>'general_information','beasiswa_id'=>$program->id,'suggestions'=>[],
