@@ -9,6 +9,44 @@ use Illuminate\Http\Request;
 
 class ProdiAdminController extends Controller
 {
+    private const SOSHUM_KEYWORDS = [
+        'soshum',
+        'hukum',
+        'ekonomi',
+        'manajemen',
+        'akuntansi',
+        'bisnis',
+        'komunikasi',
+        'psikologi',
+        'humaniora',
+        'sosial',
+        'politik',
+        'hubungan internasional',
+        'pendidikan',
+        'bahasa',
+        'sastra',
+        'seni',
+    ];
+
+    private function resolveKelompokRumpun(KlasterProdi $item): string
+    {
+        $nama = strtolower(trim((string) ($item->nama_klaster ?? '')));
+        $desk = strtolower(trim((string) ($item->deskripsi ?? '')));
+        if (str_contains($desk, 'soshum')) {
+            return 'SOSHUM';
+        }
+        if (str_contains($desk, 'saintek')) {
+            return 'SAINTEK';
+        }
+        foreach (self::SOSHUM_KEYWORDS as $kw) {
+            if (str_contains($nama, $kw)) {
+                return 'SOSHUM';
+            }
+        }
+
+        return 'SAINTEK';
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = KlasterProdi::with(['mataPelajaran']);
@@ -30,10 +68,43 @@ class ProdiAdminController extends Controller
         }
 
         if ($request->filled('kelompok_rumpun')) {
-            $query->where('deskripsi', 'like', '%' . $request->query('kelompok_rumpun') . '%');
+            $rumpun = strtoupper(trim((string) $request->query('kelompok_rumpun')));
+            if ($rumpun === 'SOSHUM') {
+                $query->where(function ($q) {
+                    $q->where('deskripsi', 'like', '%soshum%');
+                    foreach (self::SOSHUM_KEYWORDS as $kw) {
+                        $q->orWhere('nama_klaster', 'like', '%' . $kw . '%');
+                    }
+                })->where(function ($q) {
+                    $q->whereNull('deskripsi')
+                      ->orWhere('deskripsi', 'not like', '%saintek%');
+                });
+            } elseif ($rumpun === 'SAINTEK') {
+                $query->where(function ($q) {
+                    $q->where('deskripsi', 'like', '%saintek%')
+                      ->orWhere(function ($sub) {
+                          $sub->where(function ($d) {
+                              $d->whereNull('deskripsi')
+                                ->orWhere('deskripsi', 'not like', '%soshum%');
+                          });
+                          foreach (self::SOSHUM_KEYWORDS as $kw) {
+                              $sub->where('nama_klaster', 'not like', '%' . $kw . '%');
+                          }
+                      });
+                });
+            } else {
+                $query->where('deskripsi', 'like', '%' . $rumpun . '%');
+            }
         }
 
-        $klaster = $query->paginate(10);
+        $perPage = (int) $request->query('per_page', 10);
+        $perPage = ($perPage > 0 && $perPage <= 100) ? $perPage : 10;
+
+        $klaster = $query->paginate($perPage);
+        $klaster->getCollection()->transform(function (KlasterProdi $item) {
+            $item->setAttribute('kelompok_rumpun', $this->resolveKelompokRumpun($item));
+            return $item;
+        });
 
         return response()->json([
             'status' => 'success',

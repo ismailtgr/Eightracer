@@ -25,9 +25,47 @@ class LaporanEligibilitasController extends Controller
         return $str;
     }
 
+    /**
+     * Resolusi periode dari parameter periode_id / tahun_ajaran / periode (atau fallback ke periode aktif).
+     *
+     * @return array{periode: ?PeriodeEligibilitas, empty: bool}
+     */
+    private function resolvePeriodeForReport(Request $request, ?PeriodeEligibilitas $periodeAktif): array
+    {
+        if ($request->filled('periode_id')) {
+            return [
+                'periode' => PeriodeEligibilitas::find($request->query('periode_id')),
+                'empty' => false,
+                'periode_id' => $request->query('periode_id'),
+            ];
+        }
+
+        if ($request->filled('periode') || $request->filled('tahun_ajaran')) {
+            $rawPeriode = trim((string) ($request->query('tahun_ajaran') ?: $request->query('periode')));
+            $tahunAjaran = preg_match('/(\d{4}\/\d{4})/', $rawPeriode, $matches) ? $matches[1] : $rawPeriode;
+
+            $periodeDipilih = PeriodeEligibilitas::where('tahun_ajaran', $rawPeriode)
+                ->orWhere('tahun_ajaran', $tahunAjaran)
+                ->first();
+
+            return [
+                'periode' => $periodeDipilih,
+                'empty' => $periodeDipilih === null,
+                'periode_id' => $periodeDipilih?->id,
+            ];
+        }
+
+        return [
+            'periode' => $periodeAktif,
+            'empty' => false,
+            'periode_id' => $periodeAktif?->id,
+        ];
+    }
+
     public function exportExcel(Request $request): StreamedResponse
     {
         $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
+        $resolvedPeriode = $this->resolvePeriodeForReport($request, $periodeAktif);
 
         $query = HasilEligibilitas::with([
             'siswa.riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
@@ -36,10 +74,10 @@ class LaporanEligibilitasController extends Controller
             'detailSkorEligibilitas',
         ]);
 
-        if ($request->filled('periode_id')) {
-            $query->where('periode_id', $request->query('periode_id'));
-        } elseif ($periodeAktif) {
-            $query->where('periode_id', $periodeAktif->id);
+        if ($resolvedPeriode['empty']) {
+            $query->whereRaw('1 = 0');
+        } elseif ($resolvedPeriode['periode_id']) {
+            $query->where('periode_id', $resolvedPeriode['periode_id']);
         }
 
         if ($request->filled('status')) {
@@ -139,6 +177,7 @@ class LaporanEligibilitasController extends Controller
     public function exportPdf(Request $request): JsonResponse|Response
     {
         $periodeAktif = PeriodeEligibilitas::where('is_active', true)->first();
+        $resolvedPeriode = $this->resolvePeriodeForReport($request, $periodeAktif);
 
         $query = HasilEligibilitas::with([
             'siswa.riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
@@ -147,10 +186,10 @@ class LaporanEligibilitasController extends Controller
             'detailSkorEligibilitas',
         ]);
 
-        if ($request->filled('periode_id')) {
-            $query->where('periode_id', $request->query('periode_id'));
-        } elseif ($periodeAktif) {
-            $query->where('periode_id', $periodeAktif->id);
+        if ($resolvedPeriode['empty']) {
+            $query->whereRaw('1 = 0');
+        } elseif ($resolvedPeriode['periode_id']) {
+            $query->where('periode_id', $resolvedPeriode['periode_id']);
         }
 
         if ($request->filled('status')) {
@@ -218,10 +257,7 @@ class LaporanEligibilitasController extends Controller
             ];
         });
 
-        $periodeInfo = $periodeAktif;
-        if ($request->filled('periode_id')) {
-            $periodeInfo = PeriodeEligibilitas::find($request->query('periode_id')) ?? $periodeAktif;
-        }
+        $periodeInfo = $resolvedPeriode['periode'];
 
         $metadata = [
             'judul' => 'Laporan Hasil Pemeringkatan Eligibilitas Siswa',

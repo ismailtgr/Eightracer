@@ -423,7 +423,89 @@ class B2DatabaseSeeder extends Seeder
             );
         }
 
-        // 9. Periode Eligibilitas Aktif TA 2025/2026
+        // 9. Seed Nilai Rapor Asli Semester 1-5 (Sheet BHS, IPS, MIPA TA 2023/2024)
+        $raporData = require __DIR__ . '/data/b2_sman8_rapor_2024.php';
+        foreach ($raporData['subject_names'] as $kode => $meta) {
+            $mapelList[$kode] = MataPelajaran::firstOrCreate(
+                ['nama_mapel' => $meta[0]],
+                [
+                    'jenis_mapel' => $meta[1],
+                    'kelompok' => $meta[2],
+                    'tersedia_sebagai_pilihan' => $meta[3],
+                    'deskripsi' => 'Mata pelajaran resmi kurikulum SMAN 8 Malang (' . $kode . ')',
+                ]
+            );
+        }
+
+        $alumniByName = [];
+        foreach (StudyTracer::with('siswa')->get() as $st) {
+            if ($st->siswa) {
+                $key = strtolower(preg_replace('/\s+/', ' ', trim($st->siswa->nama_lengkap)));
+                $alumniByName[$key] = $st;
+            }
+        }
+
+        $raporSiswaMap = [];
+        foreach (['BHS', 'IPS', 'MIPA'] as $jurusan) {
+            $cols = $raporData['subjects'][$jurusan];
+            foreach ($raporData[$jurusan] as [$kelasNama, $nisn, $nis, $nama, $sem, $scores]) {
+                if (! isset($raporSiswaMap[$nisn])) {
+                    $namaNorm = strtolower(preg_replace('/\s+/', ' ', trim($nama)));
+                    // Jika nama cocok dengan alumni TA 2023/2024, pakai record siswa tersebut agar NISN/NIS/rapor menyatu
+                    if (isset($alumniByName[$namaNorm]) && $alumniByName[$namaNorm]->siswa) {
+                        $siswaRapor = $alumniByName[$namaNorm]->siswa;
+                        $updateCols = ['nis' => $nis];
+                        if (! Siswa::where('nisn', $nisn)->where('id', '!=', $siswaRapor->id)->exists()) {
+                            $updateCols['nisn'] = $nisn;
+                        }
+                        $siswaRapor->update($updateCols);
+                    } else {
+                        $siswaRaporAttrs = [
+                            'user_id' => null,
+                            'nis' => $nis,
+                            'nama_lengkap' => $nama,
+                            'nama_panggilan' => explode(' ', trim($nama))[0],
+                            'tempat_lahir' => 'Malang',
+                            'alamat_rumah' => 'Kota Malang, Jawa Timur',
+                            'catatan' => 'Lulusan SMAN 8 Malang TA 2023/2024 (Kelas ' . $kelasNama . ') — Data Nilai Rapor Asli Semester 1-5',
+                        ];
+                        if (Schema::hasColumn('siswa', 'tahun_lulus')) {
+                            $siswaRaporAttrs['tahun_lulus'] = 2024;
+                        }
+                        $siswaRapor = Siswa::updateOrCreate(['nisn' => $nisn], $siswaRaporAttrs);
+                    }
+                    $raporSiswaMap[$nisn] = ['siswa' => $siswaRapor, 'scores' => [], 'nama_norm' => $namaNorm];
+                }
+
+                $siswaObj = $raporSiswaMap[$nisn]['siswa'];
+                foreach ($cols as $idx => $kodeMapel) {
+                    $nilai = $scores[$idx] ?? null;
+                    if ($nilai === null) {
+                        continue;
+                    }
+                    $mapelObj = $mapelList[$kodeMapel];
+                    NilaiRapor::updateOrCreate(
+                        [
+                            'siswa_id' => $siswaObj->id,
+                            'mata_pelajaran_id' => $mapelObj->id,
+                            'semester' => (int) $sem,
+                        ],
+                        ['nilai_akhir' => (float) $nilai]
+                    );
+                    $raporSiswaMap[$nisn]['scores'][] = (float) $nilai;
+                }
+            }
+        }
+
+        // Sinkronkan nilai_rapor_pendaftaran alumni yang cocok dengan rata-rata rapor asli Semester 1-5
+        foreach ($raporSiswaMap as $entry) {
+            if (! empty($entry['scores']) && isset($alumniByName[$entry['nama_norm']])) {
+                $avgRapor = round(array_sum($entry['scores']) / count($entry['scores']), 2);
+                $alumniByName[$entry['nama_norm']]->update(['nilai_rapor_pendaftaran' => $avgRapor]);
+            }
+        }
+
+        // 10. Periode Eligibilitas Aktif TA 2025/2026
         PeriodeEligibilitas::updateOrCreate(
             ['tahun_ajaran' => '2025/2026'],
             [

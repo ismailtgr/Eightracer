@@ -84,6 +84,14 @@ class SiswaAdminController extends Controller
         }
         if (isset($filters['angkatan'])) {
             $query->where('tahun_lulus', $filters['angkatan']);
+        } elseif (
+            empty($filters['aktif_rekomendasi'])
+            && empty($filters['penerima_beasiswa'])
+            && ! array_key_exists('rekomendasi_published', $filters)
+            && ! $request->boolean('include_alumni')
+        ) {
+            // Default tampilan Manajemen Data Siswa B2 hanya menampilkan siswa aktif (bukan alumni)
+            $query->whereNull('tahun_lulus');
         }
 
         $siswa = $query->orderBy('nama_lengkap')->paginate((int) ($filters['per_page'] ?? 10));
