@@ -35,24 +35,29 @@ class AuthController extends Controller
         $identifier = trim((string) ($validated['username'] ?? $validated['email'] ?? $validated['nisn']));
         $password = $validated['password'];
 
-        $siswaHasEmail = Schema::hasColumn('siswa', 'email');
-
-        // Cari user berdasarkan username, atau fallback ke NISN/NIS/Nama/Email siswa / NIP guru
-        $user = User::with(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas'])
+        // 1. Jalur cepat: cek langsung di tabel users (username / email) tanpa scan tabel relasi
+        $user = User::query()
             ->where('username', $identifier)
             ->orWhere('email', mb_strtolower($identifier))
-            ->orWhereHas('siswa', function ($q) use ($identifier, $siswaHasEmail) {
-                $q->where('nisn', $identifier)
-                  ->orWhere('nis', $identifier)
-                  ->when($siswaHasEmail, fn ($sub) => $sub->orWhere('email', $identifier))
-                  ->orWhere('nama_lengkap', $identifier)
-                  ->orWhere('nama_panggilan', $identifier)
-                  ->orWhere('nama_lengkap', 'like', "%{$identifier}%");
-            })
-            ->orWhereHas('guru', function ($q) use ($identifier) {
-                $q->where('nip', $identifier);
-            })
             ->first();
+
+        // 2. Fallback ke pencarian NISN/NIS/Nama/Email siswa atau NIP guru bila belum ketemu
+        if (! $user) {
+            $siswaHasEmail = Schema::hasColumn('siswa', 'email');
+            $user = User::query()
+                ->whereHas('siswa', function ($q) use ($identifier, $siswaHasEmail) {
+                    $q->where('nisn', $identifier)
+                      ->orWhere('nis', $identifier)
+                      ->when($siswaHasEmail, fn ($sub) => $sub->orWhere('email', $identifier))
+                      ->orWhere('nama_lengkap', $identifier)
+                      ->orWhere('nama_panggilan', $identifier)
+                      ->orWhere('nama_lengkap', 'like', "%{$identifier}%");
+                })
+                ->orWhereHas('guru', function ($q) use ($identifier) {
+                    $q->where('nip', $identifier);
+                })
+                ->first();
+        }
 
         $passwordValid = false;
         if ($user) {
@@ -64,6 +69,8 @@ class AuthController extends Controller
                 'email' => ['Nama pengguna, email, NISN, atau kata sandi salah.'],
             ]);
         }
+
+        $this->loadRoleRelations($user);
         abort_unless(SchoolAccess::canAuthenticate($user), 403, 'Akun belum aktif. Hubungi admin sekolah.');
 
         if (($user->is_active ?? true) === false) {
@@ -102,7 +109,8 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        $user = $request->user()->load(['administrator', 'guru.kelasBinaan', 'siswa.riwayatKelas.kelas']);
+        $user = $request->user();
+        $this->loadRoleRelations($user);
         $userPayload = $this->buildUserPayload($user);
         $formattedUser = $this->formatUser($user);
 
@@ -118,6 +126,43 @@ class AuthController extends Controller
         ]);
     }
 
+    private function loadRoleRelations(User $user): void
+    {
+        if ($user->role === 'administrator') {
+            $user->loadMissing(['administrator']);
+            return;
+        }
+
+        if ($user->role === 'guru') {
+            $user->loadMissing(['guru.kelasBinaan']);
+            return;
+        }
+
+        if ($user->role === 'siswa') {
+            $user->loadMissing(['siswa.riwayatKelas.kelas']);
+            if ($user->siswa) {
+                try {
+                    $user->siswa->loadMissing([
+                        'skRekomendasiMapel',
+                        'rekomendasiMapel.mataPelajaran',
+                        'pilihanMapelSiswa.mataPelajaran',
+                    ]);
+                } catch (\Illuminate\Database\QueryException) {
+                    // Abaikan bila tabel modul B1 belum tersedia pada database aktif.
+                    if (! $user->siswa->relationLoaded('skRekomendasiMapel')) {
+                        $user->siswa->setRelation('skRekomendasiMapel', null);
+                    }
+                    if (! $user->siswa->relationLoaded('rekomendasiMapel')) {
+                        $user->siswa->setRelation('rekomendasiMapel', collect());
+                    }
+                    if (! $user->siswa->relationLoaded('pilihanMapelSiswa')) {
+                        $user->siswa->setRelation('pilihanMapelSiswa', collect());
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Susun data user beserta role dan profil terkait (siswa / guru / administrator).
      */
@@ -126,7 +171,9 @@ class AuthController extends Controller
         $payload = $user->only(['id', 'username', 'role', 'created_at', 'updated_at']);
 
         if ($user->role === 'siswa') {
-            $siswa = $user->siswa()->with('riwayatKelas.kelas')->first();
+            $siswa = $user->relationLoaded('siswa')
+                ? $user->siswa
+                : $user->siswa()->with('riwayatKelas.kelas')->first();
 
             $payload['siswa'] = $siswa ? [
                 'id'           => $siswa->id,
@@ -172,7 +219,7 @@ class AuthController extends Controller
 
     private function formatUser(User $user): array
     {
-        $guru = $user->guru;
+        $guru = $user->role === 'guru' ? $user->guru : null;
         $kelasBinaan = $guru?->kelasBinaan?->last();
 
         if (! $kelasBinaan && $guru) {

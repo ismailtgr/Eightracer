@@ -17,15 +17,15 @@ class SchoolAccess
         if ($user->role === 'administrator') {
             return true;
         }
-        if ($user->role === 'guru' && $user->guru()->exists()) {
+        if ($user->role === 'guru' && ($user->relationLoaded('guru') ? $user->guru !== null : $user->guru()->exists())) {
             return true;
         }
-        if ($user->role === 'siswa' && $user->siswa()->exists()) {
+        if ($user->role === 'siswa' && ($user->relationLoaded('siswa') ? $user->siswa !== null : $user->siswa()->exists())) {
             return true;
         }
 
         return $user->email_verified_at !== null
-            || ($user->role === 'siswa' && $user->school_provisioned_at !== null && $user->siswa()->exists());
+            || ($user->role === 'siswa' && $user->school_provisioned_at !== null && ($user->relationLoaded('siswa') ? $user->siswa !== null : $user->siswa()->exists()));
     }
 
     public static function isStaff(?User $user): bool

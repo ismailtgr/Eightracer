@@ -35,11 +35,19 @@ return new class extends Migration
             );
         }
 
-        DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (LOWER(TRIM(nama_beasiswa)), COALESCE(jenjang, \'\'))');
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (LOWER(TRIM(nama_beasiswa)), COALESCE(jenjang, \'\'))');
+        } else {
+            DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (nama_beasiswa(191), jenjang)');
+        }
     }
 
     public function down(): void
     {
-        DB::statement('DROP INDEX IF EXISTS '.self::INDEX);
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('DROP INDEX IF EXISTS '.self::INDEX);
+        } else {
+            DB::statement('DROP INDEX '.self::INDEX.' ON basis_data_beasiswa');
+        }
     }
 };

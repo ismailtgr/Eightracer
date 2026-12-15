@@ -285,24 +285,44 @@ class Siswa extends Model
         return in_array($this->deteksiTingkatKelas(), ['XI', 'XII'], true);
     }
 
+    private static function isMissingTableError(\Illuminate\Database\QueryException $e): bool
+    {
+        $sqlState = (string) $e->getCode();
+        $msg = strtolower($e->getMessage());
+
+        return $sqlState === '42P01'
+            || $sqlState === '42S02'
+            || str_contains($msg, 'no such table')
+            || str_contains($msg, 'does not exist')
+            || str_contains($msg, 'base table or view not found');
+    }
+
     /**
      * Mengecek apakah SK Rekomendasi Mapil siswa sudah divalidasi/diterbitkan oleh Guru BK.
      */
     public function apakahSkSudahTerbit(): bool
     {
-        $skStatus = $this->relationLoaded('skRekomendasiMapel')
-            ? $this->skRekomendasiMapel?->status
-            : $this->skRekomendasiMapel()->value('status');
+        try {
+            $skStatus = $this->relationLoaded('skRekomendasiMapel')
+                ? $this->skRekomendasiMapel?->status
+                : $this->skRekomendasiMapel()->value('status');
 
-        if ($skStatus === 'diterbitkan') {
-            return true;
+            if ($skStatus === 'diterbitkan') {
+                return true;
+            }
+
+            if ($this->relationLoaded('rekomendasiMapel')) {
+                return $this->rekomendasiMapel->contains(fn ($r) => in_array($r->status, ['dikunci', 'diterbitkan'], true));
+            }
+
+            return $this->rekomendasiMapel()->whereIn('status', ['dikunci', 'diterbitkan'])->exists();
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (self::isMissingTableError($e)) {
+                return false;
+            }
+
+            throw $e;
         }
-
-        if ($this->relationLoaded('rekomendasiMapel')) {
-            return $this->rekomendasiMapel->contains(fn ($r) => in_array($r->status, ['dikunci', 'diterbitkan'], true));
-        }
-
-        return $this->rekomendasiMapel()->whereIn('status', ['dikunci', 'diterbitkan'])->exists();
     }
 
     /**
@@ -312,33 +332,41 @@ class Siswa extends Model
      */
     public function ambilPaket4MapelSk(): Collection
     {
-        $skorByMapel = ($this->relationLoaded('rekomendasiMapel')
-            ? $this->rekomendasiMapel
-            : $this->rekomendasiMapel()->get(['mata_pelajaran_id', 'skor_rekomendasi']))
-            ->mapWithKeys(fn ($r) => [(int) $r->mata_pelajaran_id => (float) $r->skor_rekomendasi]);
+        try {
+            $skorByMapel = ($this->relationLoaded('rekomendasiMapel')
+                ? $this->rekomendasiMapel
+                : $this->rekomendasiMapel()->get(['mata_pelajaran_id', 'skor_rekomendasi']))
+                ->mapWithKeys(fn ($r) => [(int) $r->mata_pelajaran_id => (float) $r->skor_rekomendasi]);
 
-        $pilihanResmi = ($this->relationLoaded('pilihanMapelSiswa')
-            ? $this->pilihanMapelSiswa
-            : $this->pilihanMapelSiswa()->with('mataPelajaran')->get())
-            ->pluck('mataPelajaran')
-            ->filter()
-            ->sortByDesc(fn ($m) => $skorByMapel[(int) $m->id] ?? 0.0)
-            ->take(4)
-            ->values();
+            $pilihanResmi = ($this->relationLoaded('pilihanMapelSiswa')
+                ? $this->pilihanMapelSiswa
+                : $this->pilihanMapelSiswa()->with('mataPelajaran')->get())
+                ->pluck('mataPelajaran')
+                ->filter()
+                ->sortByDesc(fn ($m) => $skorByMapel[(int) $m->id] ?? 0.0)
+                ->take(4)
+                ->values();
 
-        if ($pilihanResmi->count() === 4) {
-            return $pilihanResmi;
+            if ($pilihanResmi->count() === 4) {
+                return $pilihanResmi;
+            }
+
+            $top4Rekomendasi = ($this->relationLoaded('rekomendasiMapel')
+                ? $this->rekomendasiMapel->sortByDesc('skor_rekomendasi')
+                : $this->rekomendasiMapel()->with('mataPelajaran')->orderByDesc('skor_rekomendasi')->take(4)->get())
+                ->take(4)
+                ->pluck('mataPelajaran')
+                ->filter()
+                ->values();
+
+            return $top4Rekomendasi;
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (self::isMissingTableError($e)) {
+                return collect();
+            }
+
+            throw $e;
         }
-
-        $top4Rekomendasi = ($this->relationLoaded('rekomendasiMapel')
-            ? $this->rekomendasiMapel->sortByDesc('skor_rekomendasi')
-            : $this->rekomendasiMapel()->with('mataPelajaran')->orderByDesc('skor_rekomendasi')->take(4)->get())
-            ->take(4)
-            ->pluck('mataPelajaran')
-            ->filter()
-            ->values();
-
-        return $top4Rekomendasi;
     }
 
     /**
