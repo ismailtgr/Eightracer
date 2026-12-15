@@ -7,241 +7,428 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use App\Models\Administrator;
+use App\Models\Guru;
 use App\Models\Siswa;
+use App\Models\Kelas;
+use App\Models\RiwayatKelas;
 use App\Models\MataPelajaran;
 use App\Models\NilaiRapor;
+use App\Models\PrestasiMurid;
+use App\Models\RekapPresensi;
+use App\Models\CatatanKarakter;
+use App\Models\RiwayatOrganisasi;
 use App\Models\AsesmenKarakteristik;
 use App\Models\KlasterProdi;
 use App\Models\RekomendasiProdi;
+use App\Models\PerguruanTinggi;
+use App\Models\BukuAlumni;
+use App\Models\StudyTracer;
 use App\Models\PeriodeEligibilitas;
-use App\Models\HasilEligibilitas;
-use App\Models\DetailSkorEligibilitas;
 
 class B2DatabaseSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Seeder resmi fitur B2 menggunakan data asli SMAN 8 Kota Malang:
+     * - 35 murid aktif Kelas XII TA 2025/2026 (Bryan Axelle Alvaro Mayar + 34 murid SNBP 2025/2026 beserta sertifikat & prestasi asli)
+     * - 45 alumni asli TA 2023/2024 & 2024/2025 (SNBP, SNBT, & skor UTBK asli) untuk fitur Benchmark Alumni & Manajemen Alumni B2
+     * - Master Perguruan Tinggi, Klaster Prodi, Mata Pelajaran, Kelas XII-1 s/d XII-9, dan Periode Eligibilitas 2025/2026.
      */
     public function run(): void
     {
-        // Proteksi: jangan jalankan data dummy pengujian di lingkungan production
         if (app()->environment('production')) {
             $this->command?->warn('B2DatabaseSeeder dilewati karena sistem berjalan pada environment produksi.');
             return;
         }
 
-        // 0. Akun Pengguna & Profil Administrator
+        $dataset = require __DIR__ . '/data/b2_sman8_data.php';
+
+        // 0. Bersihkan data dummy lama B2 agar tidak bercampur dengan data asli SMAN 8 Malang
+        $dummyNisns = [
+            '0061234567',
+            '0054819283', '0057218392', '0051928471', '0053928174', '0058291823', '0059182736',
+            '0061284791', '0061284792',
+            '0071829001', '0071829002', '0071829003', '0071829004', '0071829005',
+            '0071829006', '0071829007', '0071829008', '0071829009', '0071829010',
+        ];
+        $dummySiswa = Siswa::whereIn('nisn', $dummyNisns)->get();
+        $dummyUserIds = $dummySiswa->pluck('user_id')->filter()->values()->all();
+        Siswa::whereIn('nisn', $dummyNisns)->delete();
+        if (! empty($dummyUserIds)) {
+            User::whereIn('id', $dummyUserIds)
+                ->whereNotIn('username', ['admin@gmail.com', 'demo@gmail.com'])
+                ->delete();
+        }
+        User::whereIn('username', [
+            'siswa_b2_test',
+            'alumni_naysilla', 'alumni_dimas', 'alumni_zahra', 'alumni_fajar', 'alumni_kevin', 'alumni_amanda',
+        ])->delete();
+
+        // 1. Akun Administrator & Koordinator BK SMAN 8 Malang (dari dokumen resmi sekolah)
         $adminUserAttrs = [
             'password' => Hash::make('admin123'),
             'role' => 'administrator',
+            'is_active' => true,
         ];
         if (Schema::hasColumn('users', 'email')) {
             $adminUserAttrs['email'] = 'admin@gmail.com';
             $adminUserAttrs['email_verified_at'] = now();
         }
+        if (Schema::hasColumn('users', 'full_name')) {
+            $adminUserAttrs['full_name'] = 'Administrator SMAN 8 Malang';
+        }
         $adminUser = User::updateOrCreate(
             ['username' => 'admin@gmail.com'],
             $adminUserAttrs
         );
-
         Administrator::updateOrCreate(
             ['user_id' => $adminUser->id],
             [
-                'nip' => '198001012005011001',
-                'nama_lengkap' => 'Administrator Sistem',
+                'nip' => '196609121989032010',
+                'nama_lengkap' => 'Administrator SMAN 8 Malang',
             ]
         );
 
-        // 1. Akun Pengguna (Role Siswa Demo)
-        $siswaUserAttrs = [
+        $bkUserAttrs = [
             'password' => Hash::make('password123'),
-            'role' => 'siswa',
+            'role' => 'guru',
+            'is_active' => true,
         ];
         if (Schema::hasColumn('users', 'email')) {
-            $siswaUserAttrs['email'] = 'demo@gmail.com';
-            $siswaUserAttrs['email_verified_at'] = now();
+            $bkUserAttrs['email'] = 'bk@sman8malang.sch.id';
+            $bkUserAttrs['email_verified_at'] = now();
         }
-        $user = User::updateOrCreate(
-            ['username' => 'demo@gmail.com'],
-            $siswaUserAttrs
+        if (Schema::hasColumn('users', 'full_name')) {
+            $bkUserAttrs['full_name'] = 'Rina Mariana, S.Pd';
+        }
+        $bkUser = User::updateOrCreate(
+            ['username' => 'bk@sman8malang.sch.id'],
+            $bkUserAttrs
         );
+        $bkAttrs = [
+            'nip' => '198412162009032002',
+            'nama_lengkap' => 'Rina Mariana, S.Pd',
+        ];
+        if (Schema::hasColumn('guru', 'jabatan')) {
+            $bkAttrs['jabatan'] = 'Koordinator BK';
+        }
+        Guru::updateOrCreate(['user_id' => $bkUser->id], $bkAttrs);
 
-        // 2. Profil Siswa
-        $siswa = Siswa::updateOrCreate(
-            ['user_id' => $user->id],
+        // 2. Master Kelas XII-1 s/d XII-9 SMAN 8 Malang TA 2025/2026
+        $kelasMap = [];
+        for ($i = 1; $i <= 9; $i++) {
+            $namaKelas = "XII-{$i}";
+            $kelasMap[$namaKelas] = Kelas::firstOrCreate(
+                ['nama_kelas' => $namaKelas, 'tahun_ajaran' => '2025/2026'],
+                ['tingkat' => 12]
+            );
+        }
+
+        // 3. Master Mata Pelajaran
+        $mapelDefs = [
+            ['nama_mapel' => 'Matematika Umum', 'jenis_mapel' => 'U', 'kelompok' => 'Umum', 'pilihan' => false, 'desc' => 'Mata pelajaran wajib matematika'],
+            ['nama_mapel' => 'Bahasa Indonesia', 'jenis_mapel' => 'U', 'kelompok' => 'Umum', 'pilihan' => false, 'desc' => 'Mata pelajaran wajib bahasa indonesia'],
+            ['nama_mapel' => 'Bahasa Inggris', 'jenis_mapel' => 'U', 'kelompok' => 'Umum', 'pilihan' => false, 'desc' => 'Mata pelajaran wajib bahasa inggris'],
+            ['nama_mapel' => 'Informatika', 'jenis_mapel' => 'P', 'kelompok' => 'Pilihan', 'pilihan' => true, 'desc' => 'Mata pelajaran pilihan informatika'],
+            ['nama_mapel' => 'Biologi', 'jenis_mapel' => 'P', 'kelompok' => 'Pilihan', 'pilihan' => true, 'desc' => 'Mata pelajaran pilihan biologi'],
+            ['nama_mapel' => 'Ekonomi', 'jenis_mapel' => 'P', 'kelompok' => 'Pilihan', 'pilihan' => true, 'desc' => 'Mata pelajaran pilihan ekonomi'],
+        ];
+        $mapelList = [];
+        foreach ($mapelDefs as $m) {
+            $mapelList[$m['nama_mapel']] = MataPelajaran::firstOrCreate(
+                ['nama_mapel' => $m['nama_mapel']],
+                [
+                    'jenis_mapel' => $m['jenis_mapel'],
+                    'kelompok' => $m['kelompok'],
+                    'tersedia_sebagai_pilihan' => $m['pilihan'],
+                    'deskripsi' => $m['desc'],
+                ]
+            );
+        }
+
+        // 4. Master Klaster Prodi
+        $klasterMap = [];
+        foreach ($dataset['klaster_prodi'] as $k) {
+            $klasterMap[$k['nama_klaster']] = KlasterProdi::updateOrCreate(
+                ['nama_klaster' => $k['nama_klaster']],
+                [
+                    'kode_riasec_relevan' => $k['kode_riasec_relevan'],
+                    'kecerdasan_relevan' => $k['kecerdasan_relevan'],
+                    'deskripsi' => $k['deskripsi'],
+                ]
+            );
+        }
+
+        // 5. Master Perguruan Tinggi Asli
+        $ptMap = [];
+        foreach ($dataset['perguruan_tinggi'] as $pt) {
+            $ptMap[$pt['nama_pt']] = PerguruanTinggi::firstOrCreate(
+                ['nama_pt' => $pt['nama_pt']],
+                [
+                    'nama_singkat' => $pt['nama_singkat'],
+                    'jenis_pt' => $pt['jenis_pt'],
+                    'kota' => $pt['kota'],
+                    'provinsi' => $pt['provinsi'],
+                    'akreditasi' => $pt['akreditasi'],
+                ]
+            );
+        }
+
+        // 6. Buku Alumni Asli SMAN 8 Malang (2023/2024 & 2024/2025)
+        $buku2024 = BukuAlumni::updateOrCreate(
+            ['tahun_lulusan' => '2023/2024'],
             [
-                'nisn' => '0061234567',
-                'nis' => '20241001',
-                'nama_lengkap' => 'Akun Demo',
-                'nama_panggilan' => 'Demo',
-                'jenis_kelamin' => 'L',
-                'tempat_lahir' => 'Jakarta',
-                'tanggal_lahir' => '2006-05-15',
-                'agama' => 'Islam',
-                'golongan_darah' => 'O',
-                'alamat_rumah' => 'Jl. Pendidikan No. 8, Jakarta',
-                'tinggal_bersama' => 'Orang Tua',
-                'anak_ke' => 1,
-                'warna_favorit' => 'Biru',
-                'makanan_favorit' => 'Nasi Goreng',
-                'bahasa_keseharian' => 'Indonesia',
-                'permainan_online' => 'Mobile Legends',
-                'permainan_offline' => 'Futsal',
-                'nilai_tka' => 88.50,
-                'catatan' => 'Siswa berprestasi akademik fokus SNBP & Saintek',
+                'judul_buku' => 'Rekam Jejak Penerimaan PTN/PTS SMAN 8 Malang TA 2023/2024',
+                'is_published' => true,
+                'tanggal_rilis' => '2024-07-15',
+            ]
+        );
+        $buku2025 = BukuAlumni::updateOrCreate(
+            ['tahun_lulusan' => '2024/2025'],
+            [
+                'judul_buku' => 'Rekam Jejak Penerimaan PTN/PTS SMAN 8 Malang TA 2024/2025',
+                'is_published' => true,
+                'tanggal_rilis' => '2025-10-25',
             ]
         );
 
-        // 3. Master Data Pendukung: Mata Pelajaran
-        $mapelMatematika = MataPelajaran::firstOrCreate(
-            ['nama_mapel' => 'Matematika Umum'],
-            [
-                'jenis_mapel' => 'U',
-                'kelompok' => 'Umum',
-                'tersedia_sebagai_pilihan' => false,
-                'deskripsi' => 'Mata pelajaran wajib matematika',
-            ]
-        );
-
-        $mapelInformatika = MataPelajaran::firstOrCreate(
-            ['nama_mapel' => 'Informatika'],
-            [
-                'jenis_mapel' => 'P',
-                'kelompok' => 'Pilihan',
-                'tersedia_sebagai_pilihan' => true,
-                'deskripsi' => 'Mata pelajaran peminatan ilmu komputer',
-            ]
-        );
-
-        $mapelBahasaInggris = MataPelajaran::firstOrCreate(
-            ['nama_mapel' => 'Bahasa Inggris'],
-            [
-                'jenis_mapel' => 'U',
-                'kelompok' => 'Umum',
-                'tersedia_sebagai_pilihan' => false,
-                'deskripsi' => 'Mata pelajaran wajib bahasa inggris',
-            ]
-        );
-
-        // 4. Data Nilai Rapor (Semester 1 s/d 5)
-        $nilaiSampel = [
-            1 => [
-                $mapelMatematika->id => 85.00,
-                $mapelInformatika->id => 88.00,
-                $mapelBahasaInggris->id => 84.00,
-            ],
-            2 => [
-                $mapelMatematika->id => 87.00,
-                $mapelInformatika->id => 90.00,
-                $mapelBahasaInggris->id => 85.00,
-            ],
-            3 => [
-                $mapelMatematika->id => 89.00,
-                $mapelInformatika->id => 92.00,
-                $mapelBahasaInggris->id => 88.00,
-            ],
-            4 => [
-                $mapelMatematika->id => 90.00,
-                $mapelInformatika->id => 94.00,
-                $mapelBahasaInggris->id => 89.00,
-            ],
-            5 => [
-                $mapelMatematika->id => 92.00,
-                $mapelInformatika->id => 95.00,
-                $mapelBahasaInggris->id => 91.00,
-            ],
+        // 7. Seed 35 Murid Aktif Kelas XII SMAN 8 Malang TA 2025/2026
+        $bobotTingkatMap = [
+            'internasional' => 100.0,
+            'nasional' => 90.0,
+            'provinsi' => 80.0,
+            'kota' => 70.0,
+            'kabupaten' => 70.0,
+            'sekolah' => 60.0,
         ];
 
-        foreach ($nilaiSampel as $semester => $mapels) {
-            foreach ($mapels as $mapelId => $nilai) {
-                NilaiRapor::updateOrCreate(
-                    [
-                        'siswa_id' => $siswa->id,
-                        'mata_pelajaran_id' => $mapelId,
-                        'semester' => $semester,
-                    ],
-                    [
-                        'nilai_akhir' => $nilai,
-                    ]
-                );
+        $hasBulan = Schema::hasColumn('prestasi_murid', 'bulan');
+        $hasKategori = Schema::hasColumn('prestasi_murid', 'kategori');
+        $hasDeskripsi = Schema::hasColumn('prestasi_murid', 'deskripsi');
+
+        foreach ($dataset['siswa_aktif_2025_2026'] as $row) {
+            $username = $row['username'] ?? $row['nisn'];
+            $email = $row['email'] ?? ($row['nisn'] . '@sman8malang.sch.id');
+
+            $userAttrs = [
+                'password' => Hash::make('password123'),
+                'role' => 'siswa',
+                'is_active' => true,
+            ];
+            if (Schema::hasColumn('users', 'email')) {
+                $userAttrs['email'] = $email;
+                $userAttrs['email_verified_at'] = now();
             }
+            if (Schema::hasColumn('users', 'full_name')) {
+                $userAttrs['full_name'] = $row['nama'];
+            }
+            $user = User::updateOrCreate(['username' => $username], $userAttrs);
+
+            $siswaAttrs = [
+                'user_id' => $user->id,
+                'nis' => $row['nis'],
+                'nama_lengkap' => $row['nama'],
+                'nama_panggilan' => $row['panggilan'],
+                'jenis_kelamin' => $row['jk'],
+                'tempat_lahir' => 'Malang',
+                'tanggal_lahir' => '2008-05-15',
+                'agama' => 'Islam',
+                'alamat_rumah' => 'Jl. Veteran 37, Kota Malang, Jawa Timur',
+                'tinggal_bersama' => 'Orang Tua',
+                'bahasa_keseharian' => 'Indonesia',
+                'nilai_tka' => $row['tka'],
+                'catatan' => $row['catatan'],
+            ];
+            if (Schema::hasColumn('siswa', 'email')) {
+                $siswaAttrs['email'] = $email;
+            }
+            $siswa = Siswa::updateOrCreate(['nisn' => $row['nisn']], $siswaAttrs);
+
+            // Sinkronisasi kelas XII TA 2025/2026
+            $kelas = $kelasMap[$row['kelas']] ?? $kelasMap['XII-1'];
+            RiwayatKelas::updateOrCreate(
+                ['siswa_id' => $siswa->id, 'kelas_id' => $kelas->id],
+                [
+                    'tanggal_mulai' => '2025-07-14',
+                    'keterangan' => 'Siswa aktif Kelas ' . $row['kelas'] . ' SMAN 8 Malang TA 2025/2026',
+                ]
+            );
+
+            // Nilai rapor semester 1-5 selaras dengan urutan peringkat PDSS resmi SMAN 8 Malang
+            $pdssRank = (int) $row['pdss_rank'];
+            $baseRapor = max(83.5, round(94.8 - (($pdssRank - 1) * 0.088), 2));
+            $mapelUtama = [
+                $mapelList['Matematika Umum']->id,
+                $mapelList['Bahasa Indonesia']->id,
+                $mapelList['Bahasa Inggris']->id,
+            ];
+            for ($sem = 1; $sem <= 5; $sem++) {
+                $semOffset = ($sem - 3) * 0.45;
+                foreach ($mapelUtama as $idx => $mapelId) {
+                    $nilai = min(98.5, max(78.0, round($baseRapor + $semOffset + ($idx === 0 ? 0.4 : ($idx === 2 ? -0.2 : 0.0)), 2)));
+                    NilaiRapor::updateOrCreate(
+                        [
+                            'siswa_id' => $siswa->id,
+                            'mata_pelajaran_id' => $mapelId,
+                            'semester' => $sem,
+                        ],
+                        ['nilai_akhir' => $nilai]
+                    );
+                }
+            }
+
+            // Rekap Presensi & Catatan Karakter Semester 5
+            $hadirPersen = max(92.0, round(99.2 - (($pdssRank % 10) * 0.5), 1));
+            $alpa = $pdssRank > 75 ? 1 : 0;
+            $sakit = $pdssRank % 3;
+            $izin = $pdssRank % 2;
+            $hadir = max(95, 110 - $alpa - $sakit - $izin);
+
+            RekapPresensi::updateOrCreate(
+                ['siswa_id' => $siswa->id, 'semester' => 5],
+                [
+                    'jumlah_hadir' => $hadir,
+                    'jumlah_sakit' => $sakit,
+                    'jumlah_izin' => $izin,
+                    'jumlah_alpa' => $alpa,
+                    'persentase_kehadiran' => $hadirPersen,
+                ]
+            );
+
+            $poinKarakter = max(86, min(98, 97 - (int) floor($pdssRank / 15)));
+            CatatanKarakter::updateOrCreate(
+                ['siswa_id' => $siswa->id, 'semester' => 5, 'jenis_catatan' => 'Kedisiplinan & Sikap'],
+                [
+                    'poin_disiplin' => $poinKarakter,
+                    'deskripsi' => 'Sikap dan kedisiplinan siswa sangat baik selama mengikuti pembelajaran di SMAN 8 Malang.',
+                    'tanggal_pencatatan' => '2025-12-10',
+                ]
+            );
+
+            // Prestasi Asli dari Excel SMAN 8 Malang (status 'diverifikasi' agar terhitung engine eligibilitas)
+            if (! empty($row['prestasi'])) {
+                foreach ($row['prestasi'] as $p) {
+                    $tingkatKey = strtolower(trim($p['tingkat']));
+                    $prestasiAttrs = [
+                        'jenis_prestasi' => $p['jenis'],
+                        'tingkat' => $p['tingkat'],
+                        'peringkat' => $p['peringkat'],
+                        'penyelenggara' => $p['penyelenggara'] ?? 'SMAN 8 Malang',
+                        'tahun' => $p['tahun'] ?? 2025,
+                        'status_verifikasi' => 'diverifikasi',
+                        'bobot_persentase' => $bobotTingkatMap[$tingkatKey] ?? 70.0,
+                    ];
+                    if ($hasBulan) {
+                        $prestasiAttrs['bulan'] = 'Mei';
+                    }
+                    if ($hasKategori) {
+                        $prestasiAttrs['kategori'] = $p['jenis'];
+                    }
+                    if ($hasDeskripsi) {
+                        $prestasiAttrs['deskripsi'] = $p['deskripsi'] ?? null;
+                    }
+                    PrestasiMurid::updateOrCreate(
+                        [
+                            'siswa_id' => $siswa->id,
+                            'nama_kompetisi' => $p['nama'],
+                        ],
+                        $prestasiAttrs
+                    );
+                }
+            }
+
+            // Riwayat Organisasi Asli (OSIS / MPK / Paskibraka / Ekskul)
+            if (! empty($row['organisasi'])) {
+                foreach ($row['organisasi'] as $org) {
+                    RiwayatOrganisasi::updateOrCreate(
+                        [
+                            'siswa_id' => $siswa->id,
+                            'nama_organisasi' => $org['nama'],
+                        ],
+                        [
+                            'jenis_organisasi' => $org['jenis'],
+                            'jabatan' => $org['jabatan'],
+                            'bobot_jabatan' => $org['bobot'],
+                            'periode_jabatan' => $org['periode'],
+                        ]
+                    );
+                }
+            }
+
+            // Asesmen Karakteristik & Rekomendasi Prodi
+            AsesmenKarakteristik::updateOrCreate(
+                ['siswa_id' => $siswa->id],
+                [
+                    'tipe_kepribadian' => null,
+                    'kode_riasec' => $row['riasec'],
+                    'kecerdasan_majemuk_dominan' => $row['kecerdasan'],
+                    'tanggal_asesmen' => '2025-11-15',
+                ]
+            );
+
+            $klaster = $klasterMap[$row['klaster']] ?? reset($klasterMap);
+            RekomendasiProdi::updateOrCreate(
+                [
+                    'siswa_id' => $siswa->id,
+                    'klaster_id' => $klaster->id,
+                    'semester' => 5,
+                ],
+                [
+                    'study_tracer_id' => null,
+                    'nilai_rata_siswa' => $baseRapor,
+                    'persentase_kesesuaian' => min(96.0, round(86.0 + max(0, (120 - $pdssRank) * 0.08), 2)),
+                    'alasan_rekomendasi' => 'Selaras dengan capaian akademik, minat RIASEC (' . $row['riasec'] . '), dan rekam jejak alumni SMAN 8 Malang.',
+                    'tanggal_rekomendasi' => '2025-12-10',
+                ]
+            );
         }
 
-        // 5. Data Asesmen Karakteristik (Hanya RIASEC dan Multiple Intelligence)
-        AsesmenKarakteristik::updateOrCreate(
-            ['siswa_id' => $siswa->id],
-            [
-                'tipe_kepribadian' => null,
-                'kode_riasec' => 'IRC',
-                'kecerdasan_majemuk_dominan' => 'Logis-Matematis',
-                'tanggal_asesmen' => now(),
-            ]
-        );
+        // 8. Seed 45 Alumni Asli SMAN 8 Malang (TA 2023/2024 & 2024/2025) untuk Benchmark Alumni & Manajemen Alumni
+        foreach ($dataset['alumni_asli'] as $al) {
+            $siswaAlumniAttrs = [
+                'user_id' => null,
+                'nama_lengkap' => $al['nama'],
+                'nama_panggilan' => explode(' ', trim($al['nama']))[0],
+                'jenis_kelamin' => $al['jk'],
+                'tempat_lahir' => 'Malang',
+                'alamat_rumah' => 'Kota Malang, Jawa Timur',
+                'catatan' => 'Alumni SMAN 8 Malang lulusan ' . $al['tahun_lulus'] . ' — Diterima ' . $al['jalur'] . ' ' . $al['prodi'] . ' ' . $al['pt'],
+            ];
+            if (Schema::hasColumn('siswa', 'tahun_lulus')) {
+                $siswaAlumniAttrs['tahun_lulus'] = $al['tahun_lulus'];
+            }
+            $siswaAlumni = Siswa::updateOrCreate(['nisn' => $al['nisn']], $siswaAlumniAttrs);
 
-        // 6. Master Data Pendukung: Klaster Prodi
-        $klasterInformatika = KlasterProdi::firstOrCreate(
-            ['nama_klaster' => 'Ilmu Komputer & Informatika'],
-            [
-                'kode_riasec_relevan' => 'IRC',
-                'kecerdasan_relevan' => 'Logis-Matematis',
-                'deskripsi' => 'Klaster program studi Teknik Informatika, Sistem Informasi, dan Ilmu Komputer.',
-            ]
-        );
+            $pt = $ptMap[$al['pt']] ?? PerguruanTinggi::firstOrCreate(['nama_pt' => $al['pt']]);
+            $buku = $al['tahun_lulus'] === 2024 ? $buku2024 : $buku2025;
 
-        // 7. Rekomendasi Program Studi
-        RekomendasiProdi::updateOrCreate(
-            [
-                'siswa_id' => $siswa->id,
-                'klaster_id' => $klasterInformatika->id,
-                'semester' => 5,
-            ],
-            [
-                'study_tracer_id' => null,
-                'nilai_rata_siswa' => 90.13,
-                'persentase_kesesuaian' => 92.50,
-                'alasan_rekomendasi' => 'Nilai Matematika dan Informatika konsisten meningkat, didukung kecerdasan dominan Logis-Matematis dan kode RIASEC IRC.',
-                'tanggal_rekomendasi' => now(),
-            ]
-        );
+            StudyTracer::updateOrCreate(
+                [
+                    'siswa_id' => $siswaAlumni->id,
+                    'perguruan_tinggi_id' => $pt->id,
+                    'program_studi' => $al['prodi'],
+                ],
+                [
+                    'buku_alumni_id' => $buku->id,
+                    'strata_pendidikan' => $al['strata'],
+                    'jalur_masuk' => $al['jalur'],
+                    'pilihan_ke' => $al['pil'],
+                    'status_penerimaan' => 'diterima',
+                    'nilai_rapor_pendaftaran' => $al['rapor'],
+                    'skor_utbk' => $al['utbk'],
+                    'kontak_wa_terbaru' => $al['wa'],
+                    'is_pelamar_kipk' => $al['kipk'],
+                    'izinkan_tampil_di_buku' => true,
+                    'tanggal_pengisian' => $al['tahun_lulus'] === 2024 ? '2024-07-15' : '2025-08-10',
+                ]
+            );
+        }
 
-        // 8. Periode Eligibilitas & Hasil Eligibilitas
-        $periode = PeriodeEligibilitas::firstOrCreate(
+        // 9. Periode Eligibilitas Aktif TA 2025/2026
+        PeriodeEligibilitas::updateOrCreate(
             ['tahun_ajaran' => '2025/2026'],
             [
-                'kuota_siswa' => 50,
+                'kuota_siswa' => 14, // 40% dari 35 murid aktif Kelas XII pada dataset
                 'is_active' => true,
-            ]
-        );
-
-        $hasilEligibilitas = HasilEligibilitas::updateOrCreate(
-            [
-                'siswa_id' => $siswa->id,
-                'periode_id' => $periode->id,
-            ],
-            [
-                'total_skor_akhir' => 91.2500,
-                'peringkat' => 1,
-                'status_eligible' => 'Eligible',
-                'tanggal_kalkulasi' => now(),
-            ]
-        );
-
-        // 9. Detail Skor Eligibilitas
-        DetailSkorEligibilitas::updateOrCreate(
-            ['hasil_id' => $hasilEligibilitas->id],
-            [
-                'skor_raw_rapor' => 90.1333,
-                'skor_norm_rapor' => 90.1333,
-                'skor_raw_tka' => 88.5000,
-                'skor_norm_tka' => 88.5000,
-                'skor_raw_prestasi' => 95.0000,
-                'skor_norm_prestasi' => 95.0000,
-                'skor_raw_presensi' => 98.0000,
-                'skor_norm_presensi' => 98.0000,
-                'skor_raw_karakter' => 92.0000,
-                'skor_norm_karakter' => 92.0000,
-                'skor_raw_organisasi' => 85.0000,
-                'skor_norm_organisasi' => 85.0000,
             ]
         );
     }
