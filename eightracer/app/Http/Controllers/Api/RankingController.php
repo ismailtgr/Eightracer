@@ -25,6 +25,19 @@ class RankingController extends Controller
 
         if ($request->filled('periode_id')) {
             $query->where('periode_id', $request->query('periode_id'));
+        } elseif ($request->filled('periode') || $request->filled('tahun_ajaran')) {
+            $rawPeriode = trim((string) ($request->query('tahun_ajaran') ?: $request->query('periode')));
+            $tahunAjaran = preg_match('/(\d{4}\/\d{4})/', $rawPeriode, $matches) ? $matches[1] : $rawPeriode;
+
+            $periodeDipilih = PeriodeEligibilitas::where('tahun_ajaran', $rawPeriode)
+                ->orWhere('tahun_ajaran', $tahunAjaran)
+                ->first();
+
+            if ($periodeDipilih) {
+                $query->where('periode_id', $periodeDipilih->id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } elseif ($periodeAktif) {
             $query->where('periode_id', $periodeAktif->id);
         }

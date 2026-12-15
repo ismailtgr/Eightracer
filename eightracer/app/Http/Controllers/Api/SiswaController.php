@@ -25,6 +25,8 @@ class SiswaController extends Controller
 
         $siswa = Siswa::with([
             'user',
+            'riwayatKelas' => fn ($q) => $q->orderByDesc('tanggal_mulai')->orderByDesc('id'),
+            'riwayatKelas.kelas',
             'nilaiRapor.mataPelajaran',
             'asesmenKarakteristik',
             'rekomendasiProdi.klaster',

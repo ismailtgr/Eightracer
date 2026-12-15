@@ -37,9 +37,17 @@ class EligibilitasEngineController extends Controller
 
         try {
             $periodeId = $request->input('periode_id');
+            $rawPeriode = trim((string) ($request->input('tahun_ajaran') ?: $request->input('periode', '')));
 
             if ($periodeId) {
                 $periode = PeriodeEligibilitas::find($periodeId);
+            } elseif ($rawPeriode !== '') {
+                $tahunAjaran = preg_match('/(\d{4}\/\d{4})/', $rawPeriode, $matches) ? $matches[1] : $rawPeriode;
+                $defaultKuota = PeriodeEligibilitas::where('is_active', true)->value('kuota_siswa') ?? 14;
+                $periode = PeriodeEligibilitas::firstOrCreate(
+                    ['tahun_ajaran' => $tahunAjaran],
+                    ['kuota_siswa' => $defaultKuota, 'is_active' => false]
+                );
             } else {
                 $periode = PeriodeEligibilitas::where('is_active', true)->first();
                 if (! $periode) {
