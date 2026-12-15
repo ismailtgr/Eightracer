@@ -148,6 +148,7 @@ class ManajemenDataController extends Controller
                 'nisn'               => $s->nisn,
                 'nis'                => $s->nis,
                 'nama_siswa'         => $s->nama_lengkap,
+                'foto_profil_url'    => $s->foto_profil_url,
                 'kelas'              => $kelasAktif,
                 'nilai_rapor'        => $rataRapor,
                 'riasec'             => $labelRiasec,
@@ -328,10 +329,11 @@ class ManajemenDataController extends Controller
             'header' => [
                 'id'           => $siswa->id,
                 'inisial'      => $inisial,
-                'nama_lengkap' => $siswa->nama_lengkap,
-                'nisn'         => $siswa->nisn,
-                'nis'          => $siswa->nis,
-                'kelas'        => $kelasAktif,
+                'nama_lengkap'    => $siswa->nama_lengkap,
+                'nisn'            => $siswa->nisn,
+                'nis'             => $siswa->nis,
+                'kelas'           => $kelasAktif,
+                'foto_profil_url' => $siswa->foto_profil_url,
             ],
 
             'biodata_murid' => [

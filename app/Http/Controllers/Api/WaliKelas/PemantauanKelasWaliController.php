@@ -144,7 +144,10 @@ class PemantauanKelasWaliController extends Controller
                     'nip'          => $nipWaliLabel,
                     'jabatan'      => $waliKelas?->jabatan ?? "Wali Kelas {$namaKelasLabel}",
                 ],
-                'daftar_kelas_tersedia' => Kelas::with('waliKelas')->get()->sortBy('nama_kelas', SORT_NATURAL)->values()->map(fn (Kelas $k) => [
+                'daftar_kelas_tersedia' => ($waliKelas && $waliKelas->kelasBinaan->isNotEmpty()
+                    ? $waliKelas->kelasBinaan->loadMissing('waliKelas')
+                    : Kelas::with('waliKelas')->get()
+                )->sortBy('nama_kelas', SORT_NATURAL)->values()->map(fn (Kelas $k) => [
                     'id'           => $k->id,
                     'nama_kelas'   => $k->nama_kelas,
                     'tingkat'      => $k->tingkat,
@@ -920,7 +923,7 @@ class PemantauanKelasWaliController extends Controller
 
         if ($waliKelas) {
             if ($waliKelas->kelasBinaan->isNotEmpty()) {
-                return $waliKelas->kelasBinaan->last();
+                return $waliKelas->kelasBinaan->sortBy('nama_kelas', SORT_NATURAL)->first();
             }
 
             $kelasByWali = Kelas::where('wali_kelas_id', $waliKelas->id)->first();
