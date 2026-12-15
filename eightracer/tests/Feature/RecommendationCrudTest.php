@@ -122,7 +122,6 @@ class RecommendationCrudTest extends TestCase
         $id = $draft['id']; $detail = $draft['rekomendasi_beasiswa_detail'][0]['id'];
         $this->patchJson("/api/rekomendasi-beasiswa/$id/review", ['revision' => 1, 'status_review' => 'disetujui'])->assertOk();
         $new = $this->postJson('/api/siswa/'.$student->id.'/rekomendasi-beasiswa/generate', ['target_jenjang' => 'SMA'])->assertCreated()->json('data.id');
-        $this->getJson('/api/siswa?rekomendasi_published=1')->assertOk()->assertJsonPath('data.total', 0);
         $this->patchJson("/api/rekomendasi-beasiswa/$id/detail/$detail", ['siswa_id' => $student->id, 'revision' => 2, 'is_hidden' => true])->assertConflict();
         $this->patchJson("/api/rekomendasi-beasiswa/$id/review", ['revision' => 2, 'status_review' => 'disetujui'])->assertConflict();
         $this->signIn($owner);

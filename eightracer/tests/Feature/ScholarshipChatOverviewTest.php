@@ -107,6 +107,33 @@ class ScholarshipChatOverviewTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_catalog_chat_templates_work_without_a_linked_student_but_personal_recommendations_still_require_one(): void
+    {
+        $user = $this->account();
+        $this->program('Beasiswa Akademik Uji', 85, ['penyelenggara' => 'Sekolah Uji', 'link_pendaftaran' => 'https://example.test/daftar']);
+        $this->signIn($user);
+
+        foreach ([
+            ['Dokumen apa yang perlu disiapkan?', 'Dokumen wajib belum dicatat di katalog'],
+            ['Apa saja persyaratan Beasiswa Akademik Uji?', 'TKA minimum'],
+            ['Kapan Beasiswa Akademik Uji dibuka?', 'Belum dapat dipastikan'],
+            ['Bagaimana cara mendaftar Beasiswa Akademik Uji?', 'https://example.test/daftar'],
+        ] as [$message, $expected]) {
+            $response = $this->postJson('/api/chat-beasiswa', compact('message'))->assertOk()
+                ->assertJsonPath('data.status', 'general_information')->assertJsonPath('data.llm_used', false);
+            if (str_contains($expected, 'example.test')) {
+                $response->assertJsonPath('data.sources.0.url', $expected);
+            } else {
+                $response->assertSee($expected);
+            }
+        }
+
+        $this->postJson('/api/chat-beasiswa', ['message' => 'Rekomendasi beasiswa yang cocok untuk saya'])
+            ->assertNotFound()->assertSee('Akun belum terhubung dengan data siswa');
+        $this->assertDatabaseCount('rekomendasi_beasiswa', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_recommendation_chat_rejects_unverified_active_class_status(): void
     {
         $user = $this->account();

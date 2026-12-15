@@ -11,6 +11,7 @@ use App\Services\School\AlumniTimeline;
 use App\Services\School\LocalExampleRecords;
 use App\Services\School\SchoolRecordWriter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StudyTracerController extends Controller
 {
@@ -96,7 +97,13 @@ class StudyTracerController extends Controller
         $d = $r->validate(['is_published' => 'required|boolean', 'consent_reference' => 'required_if:is_published,true|nullable|string|max:500', 'persetujuan_dikonfirmasi' => 'exclude_unless:is_published,true|required|accepted']);
         $t = StudyTracer::findOrFail($id);
         abort_if($d['is_published'] && $t->status_penerimaan !== 'diterima', 422);
-        $t->forceFill(['izinkan_tampil_di_buku' => $d['is_published'], 'consent_reference' => $d['consent_reference'] ?? null, 'consent_at' => $d['is_published'] ? now() : null, 'consent_by' => $d['is_published'] ? $r->user()->id : null])->save();
+        DB::transaction(function () use ($t, $d, $r) {
+            $t->forceFill(['izinkan_tampil_di_buku' => $d['is_published'], 'consent_reference' => $d['consent_reference'] ?? null, 'consent_at' => $d['is_published'] ? now() : null, 'consent_by' => $d['is_published'] ? $r->user()->id : null])->save();
+            if (! $d['is_published']) {
+                AlumniProgress::where('study_tracer_id', $t->id)->where('is_current', true)
+                    ->update(['is_published' => false, 'publish_financials' => false, 'consent_reference' => null, 'consent_at' => null, 'consent_by' => null]);
+            }
+        });
 
         return response()->json(['message' => 'Izin publikasi diperbarui.']);
     }

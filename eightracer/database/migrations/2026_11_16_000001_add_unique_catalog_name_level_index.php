@@ -35,7 +35,7 @@ return new class extends Migration
             );
         }
 
-        if (DB::getDriverName() === 'pgsql') {
+        if (DB::getDriverName() === 'pgsql' || DB::getDriverName() === 'sqlite') {
             DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (LOWER(TRIM(nama_beasiswa)), COALESCE(jenjang, \'\'))');
         } else {
             DB::statement('CREATE UNIQUE INDEX '.self::INDEX.' ON basis_data_beasiswa (nama_beasiswa(191), jenjang)');
@@ -44,7 +44,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::getDriverName() === 'pgsql') {
+        if (DB::getDriverName() === 'pgsql' || DB::getDriverName() === 'sqlite') {
             DB::statement('DROP INDEX IF EXISTS '.self::INDEX);
         } else {
             DB::statement('DROP INDEX '.self::INDEX.' ON basis_data_beasiswa');

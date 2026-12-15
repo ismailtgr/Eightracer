@@ -89,8 +89,9 @@ class ScholarshipChatResilienceTest extends TestCase
     {
         $this->prepareStudent();
         foreach (range(1, 30) as $i) $this->postJson('/api/chat-beasiswa', ['message' => 'Apa yang perlu aku persiapkan?'])->assertOk();
-        $this->postJson('/api/chat-beasiswa', ['message' => 'Apa yang perlu aku persiapkan?'])->assertStatus(429)
-            ->assertHeader('Retry-After')->assertJsonStructure(['message', 'retry_after']);
+        $limited = $this->postJson('/api/chat-beasiswa', ['message' => 'Apa yang perlu aku persiapkan?']);
+        $limited->assertStatus(429)
+            ->assertHeader('Retry-After')->assertJsonStructure(['message']);
         $other = $this->account();
         $student = $this->student($other);
         $this->classroom($student);

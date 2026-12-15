@@ -154,6 +154,22 @@ class ScholarshipChat
             'context' => $profile['jenjang'] !== $target ? 'Persiapan jenjang berikutnya' : 'Jenjang saat ini'];
     }
 
+    /** Factual catalogue guidance for an authenticated student without a usable active-student link. */
+    public function general(array $input, ?Siswa $student = null): array
+    {
+        $recommendations = app(ScholarshipRecommendationService::class);
+        $catalog = $recommendations->catalogForGuidance();
+        $selected = $this->findInMessage($input['message'], $catalog);
+        $selectedId = $selected?->id ?? ($input['beasiswa_id'] ?? null);
+        $profile = $student ? app(\App\Services\School\StudentProfile::class)->build($student) : [];
+        $target = $input['target_jenjang'] ?? $profile['target_jenjang'] ?? $profile['jenjang'] ?? null;
+
+        return app(ScholarshipGeneralGuidance::class)->answer(
+            $catalog->toArray(), $input['message'], $selectedId ? (int) $selectedId : null,
+            (bool) config('scholarship_ml.enabled', true), $target, $profile,
+        );
+    }
+
 
     private function comparePrograms(Siswa $student, array $input, array $profile): array
     {

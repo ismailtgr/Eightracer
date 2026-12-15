@@ -69,8 +69,9 @@ class ScholarshipMachineLearningApiTest extends TestCase
         $p = $s->prestasiMurid()->create(['jenis_prestasi' => 'Non-Akademik', 'nama_kompetisi' => 'PRIVATE_COMPETITION', 'bidang' => 'bulu tangkis', 'tingkat' => 'Nasional', 'status_verifikasi' => 'pending', 'tahun' => 2026]);
         $profile = app(ScholarshipInterestProfile::class);
         $this->assertSame('', $profile->document($s->fresh()));
-        $p->update(['status_verifikasi' => 'terverifikasi']);
-        $this->assertSame('bulu tangkis', $profile->document($s->fresh()));
+        DB::table('prestasi_murid')->where('id', $p->id)->update(['kategori' => 'Olahraga', 'status_verifikasi' => 'terverifikasi']);
+        $this->assertStringContainsString('Olahraga', $profile->document($s->fresh()));
+        $this->assertStringNotContainsString('PRIVATE_COMPETITION', $profile->document($s->fresh()));
     }
 
     public function test_generation_preserves_ml_metadata_and_keeps_interests_out_of_provider_payload(): void
