@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\PerguruanTinggi;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PerguruanTinggiController extends Controller
 {
@@ -12,9 +13,40 @@ class PerguruanTinggiController extends Controller
     {
         $validated = $request->validate([
             'search'   => 'nullable|string|max:100',
-            'jenis_pt' => 'nullable|in:Negeri,Swasta',
-            'per_page' => 'nullable|integer|min:1|max:100',
+            'jenis_pt' => 'nullable|in:Negeri,Swasta,Kedinasan,Ikatan Dinas,Luar Negeri',
+            'per_page' => 'nullable|integer|min:1|max:1000',
+            'all'      => 'nullable|boolean',
         ]);
+
+        if ($request->boolean('all')) {
+            $fastQuery = DB::table('perguruan_tinggi')
+                ->select(['id', 'nama_pt', 'nama_singkat', 'jenis_pt']);
+
+            if (! empty($validated['search'])) {
+                $search = trim($validated['search']);
+                $fastQuery->where(function ($q) use ($search) {
+                    $q->whereLike('nama_pt', "%{$search}%")
+                      ->orWhereLike('nama_singkat', "%{$search}%");
+                });
+            }
+
+            if (! empty($validated['jenis_pt'])) {
+                $fastQuery->where('jenis_pt', $validated['jenis_pt']);
+            }
+
+            $rows = $fastQuery->orderBy('nama_pt')->get();
+            $total = $rows->count();
+
+            return response()->json([
+                'data' => $rows,
+                'meta' => [
+                    'total'        => $total,
+                    'per_page'     => max(1, $total),
+                    'current_page' => 1,
+                    'last_page'    => 1,
+                ],
+            ]);
+        }
 
         $query = PerguruanTinggi::query();
 

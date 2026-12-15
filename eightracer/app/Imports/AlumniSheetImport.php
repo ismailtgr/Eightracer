@@ -131,7 +131,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             return;
         }
 
-        $siswa = Siswa::whereRaw('UPPER(TRIM(nama_lengkap)) = ?', [$nama])->first();
+        $siswa = $this->parent->findFirstSiswaByUpperTrim($nama);
         if (! $siswa) {
             throw new \Exception("Siswa tidak ditemukan: {$namaRaw}");
         }
@@ -153,17 +153,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             $this->config
         );
 
-        $perguruanTinggi = PerguruanTinggi::firstOrCreate(
-            ['nama_pt' => $pt],
-            ['jenis_pt' => null, 'kode_pt' => null, 'lokasi' => null]
-        );
-
-        if (empty($perguruanTinggi->jenis_pt)) {
-            $jenisPt = PerguruanTinggiClassifier::classify($pt);
-            if ($jenisPt) {
-                $perguruanTinggi->update(['jenis_pt' => $jenisPt]);
-            }
-        }
+        $perguruanTinggi = $this->parent->resolvePerguruanTinggi($pt);
         $pilihanKe = $this->parseInt($this->getValue($row, $this->config['pilihan_ke'] ?? null));
 
         $kontak = $this->getValue($row, $this->config['kontak_wa'] ?? null);
@@ -259,13 +249,11 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             $nilai['buku_alumni_id'] = $this->parent->bukuAlumniId;
         }
 
-        StudyTracer::updateOrCreate(
-            [
-                'siswa_id'            => $siswa->id,
-                'perguruan_tinggi_id' => $perguruanTinggi->id,
-                'program_studi'       => $prodi,
-                'jalur_masuk'         => $this->config['jalur_masuk'],
-            ],
+        $this->parent->upsertStudyTracer(
+            (int) $siswa->id,
+            $perguruanTinggi,
+            $prodi,
+            (string) $this->config['jalur_masuk'],
             $nilai
         );
 
@@ -300,12 +288,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
         // Cari siswa dengan pencocokan nama yang sudah dinormalisasi.
         $namaKey = $this->normalizePrestasiValue($namaRaw);
 
-        $siswaMatches = Siswa::query()
-            ->get()
-            ->filter(
-                fn($item) => $this->normalizePrestasiValue($item->nama_lengkap) === $namaKey
-            )
-            ->values();
+        $siswaMatches = $this->parent->findAllSiswaByPrestasiKey($namaKey);
 
         if ($siswaMatches->isEmpty()) {
             throw new \Exception("Siswa tidak ditemukan: {$namaRaw}");
@@ -325,9 +308,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
         $strataKey = $this->normalizePrestasiValue($strataRaw);
 
         // Cari StudyTracer yang cocok berdasarkan siswa, PTN, prodi, dan jenjang.
-        $studyTracerMatches = StudyTracer::with('perguruanTinggi')
-            ->where('siswa_id', $siswa->id)
-            ->get()
+        $studyTracerMatches = $this->parent->getStudyTracersForSiswa((int) $siswa->id)
             ->filter(function ($item) use ($ptKey, $prodiKey, $strataKey) {
                 return $this->normalizePrestasiValue(
                     $item->perguruanTinggi?->nama_pt
@@ -373,51 +354,83 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
         }
 
         $jumlahDiproses = 0;
+        $siswaId = (int) $siswa->id;
+        $studyTracerId = (int) $studyTracer->id;
+
+        $normalizedItems = [];
+        $needsWrite = false;
+        foreach ($daftarPrestasi as $deskripsi) {
+            $deskripsi = trim($deskripsi);
+            if ($deskripsi === '') {
+                continue;
+            }
+            $namaKompetisi = \Illuminate\Support\Str::limit($deskripsi, 255, '');
+            $normalizedItems[] = [$namaKompetisi, $deskripsi];
+
+            if (! $needsWrite) {
+                $cachedPrestasi = $this->parent->findCachedPrestasi($siswaId, $namaKompetisi, $deskripsi);
+                if ($cachedPrestasi === null || ! $this->parent->hasCachedTracerPrestasi($studyTracerId, (int) $cachedPrestasi->id)) {
+                    $needsWrite = true;
+                }
+            }
+        }
+
+        if (! $needsWrite) {
+            $this->parent->successCount += count($normalizedItems);
+            return;
+        }
+
+        $createdPrestasi = [];
+        $createdPivots = [];
 
         \Illuminate\Support\Facades\DB::transaction(function () use (
-            $daftarPrestasi,
-            $siswa,
-            $studyTracer,
-            &$jumlahDiproses
+            $normalizedItems,
+            $siswaId,
+            $studyTracerId,
+            &$jumlahDiproses,
+            &$createdPrestasi,
+            &$createdPivots
         ) {
-            foreach ($daftarPrestasi as $deskripsi) {
-                $deskripsi = trim($deskripsi);
+            $localPrestasi = [];
+            $localPivots = [];
 
-                if ($deskripsi === '') {
-                    continue;
-                }
+            foreach ($normalizedItems as [$namaKompetisi, $deskripsi]) {
+                $itemKey = sha1($namaKompetisi."\0".$deskripsi);
+                $prestasi = $localPrestasi[$itemKey]
+                    ?? $this->parent->findCachedPrestasi($siswaId, $namaKompetisi, $deskripsi);
 
-                // nama_kompetisi dibatasi 255 karakter sesuai migration saat ini.
-                // Deskripsi lengkap disimpan pada kolom deskripsi (kolom bidang sudah tidak ada).
-                $namaKompetisi = \Illuminate\Support\Str::limit(
-                    $deskripsi,
-                    255,
-                    ''
-                );
-
-                // firstOrCreate mencegah record yang sama dibuat ulang
-                // saat file Excel diimpor kembali.
-                $prestasi = PrestasiMurid::firstOrCreate(
-                    [
-                        'siswa_id' => $siswa->id,
+                if ($prestasi === null) {
+                    $prestasi = PrestasiMurid::create([
+                        'siswa_id' => $siswaId,
                         'nama_kompetisi' => $namaKompetisi,
                         'deskripsi' => $deskripsi,
-                    ],
-                    [
                         'jenis_prestasi' => 'Lainnya',
                         'status_verifikasi' => 'pending',
-                    ]
-                );
+                    ]);
+                    $localPrestasi[$itemKey] = $prestasi;
+                    $createdPrestasi[] = $prestasi;
+                }
 
-                // Hindari relasi pivot yang sama dibuat dua kali.
-                StudyTracerPrestasi::firstOrCreate([
-                    'study_tracer_id' => $studyTracer->id,
-                    'prestasi_murid_id' => $prestasi->id,
-                ]);
+                $prestasiId = (int) $prestasi->id;
+                if (! isset($localPivots[$prestasiId]) && ! $this->parent->hasCachedTracerPrestasi($studyTracerId, $prestasiId)) {
+                    StudyTracerPrestasi::create([
+                        'study_tracer_id' => $studyTracerId,
+                        'prestasi_murid_id' => $prestasiId,
+                    ]);
+                    $localPivots[$prestasiId] = true;
+                    $createdPivots[] = $prestasiId;
+                }
 
                 $jumlahDiproses++;
             }
         });
+
+        foreach ($createdPrestasi as $prestasi) {
+            $this->parent->registerCachedPrestasi($prestasi);
+        }
+        foreach ($createdPivots as $prestasiId) {
+            $this->parent->registerCachedTracerPrestasi($studyTracerId, $prestasiId);
+        }
 
         // successCount bertambah berdasarkan jumlah prestasi yang diproses.
         $this->parent->successCount += $jumlahDiproses;
@@ -522,15 +535,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
      */
     private function normalizePrestasiValue(mixed $value): string
     {
-        $value = str_replace("\xC2\xA0", ' ', (string) $value);
-
-        $value = \Illuminate\Support\Str::ascii(
-            \Illuminate\Support\Str::upper(trim($value))
-        );
-
-        $value = preg_replace('/[^A-Z0-9]+/', ' ', $value);
-
-        return trim(preg_replace('/\s+/', ' ', $value));
+        return AlumniImport::normalizePrestasiKey($value);
     }
 
     /**
@@ -623,10 +628,7 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
 
         // Nama siswa tidak selalu unik di tabel siswas. Kumpulkan semua
         // siswa dengan nama sama, lalu cocokkan tracer berdasarkan jalur.
-        $siswaMatches = Siswa::whereRaw(
-            'UPPER(TRIM(nama_lengkap)) = ?',
-            [$namaLookup]
-        )->get();
+        $siswaMatches = $this->parent->findAllSiswaByUpperTrim($namaLookup);
 
         if ($siswaMatches->isEmpty()) {
             throw new \Exception("Siswa tidak ditemukan: {$nama}");
@@ -644,19 +646,24 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
             $this->config['pt'] ?? null
         ));
 
-        $baseQuery = StudyTracer::whereIn('siswa_id', $siswaMatches->pluck('id'))
-            ->where('jalur_masuk', $jalurMasuk);
-
         // Sheet yang diproses adalah sheet skor UTBK. Untuk MANDIRI,
         // pilih sub-jalur SKOR UTBK, bukan tracer RAPOT atau sub-jalur lain.
-        if (Str::upper(trim((string) $jalurMasuk)) === 'MANDIRI') {
-            $baseQuery->whereRaw(
-                "UPPER(TRIM(COALESCE(sub_jalur_mandiri, ''))) LIKE ?",
-                ['%SKOR UTBK%']
-            );
-        }
+        $isMandiri = Str::upper(trim((string) $jalurMasuk)) === 'MANDIRI';
+        $baseMatches = $this->parent
+            ->getStudyTracersForSiswaIds($siswaMatches->pluck('id')->all())
+            ->filter(function ($tracer) use ($jalurMasuk, $isMandiri) {
+                if ((string) $tracer->jalur_masuk !== (string) $jalurMasuk) {
+                    return false;
+                }
 
-        $baseMatches = $baseQuery->get();
+                if ($isMandiri) {
+                    $subJalur = Str::upper(trim((string) ($tracer->sub_jalur_mandiri ?? '')));
+                    return str_contains($subJalur, 'SKOR UTBK');
+                }
+
+                return true;
+            })
+            ->values();
 
         if ($baseMatches->isEmpty()) {
             throw new \Exception(
@@ -726,7 +733,10 @@ class AlumniSheetImport implements ToCollection, WithHeadingRow
         }
 
         foreach ($selected as $studyTracer) {
-            $studyTracer->update(['skor_utbk' => $skorUtbk]);
+            $studyTracer->fill(['skor_utbk' => $skorUtbk]);
+            if ($studyTracer->isDirty()) {
+                $studyTracer->save();
+            }
         }
 
         $this->parent->successCount++;

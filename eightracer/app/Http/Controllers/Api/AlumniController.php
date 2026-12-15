@@ -4,19 +4,22 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\StudyTracer;
+use App\Services\PerguruanTinggiClassifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class AlumniController extends Controller
 {
     public function index(Request $request)
     {
         $validated = $request->validate([
-            'univ'     => 'nullable|string|max:255',
-            'prodi'    => 'nullable|string|max:255',
-            'jalur'    => 'nullable|string|max:100',
-            'search'   => 'nullable|string|max:255',
-            'per_page' => 'nullable|integer|min:1|max:500',
+            'univ'         => 'nullable|string|max:255',
+            'jenis_kampus' => 'nullable|string|max:50',
+            'prodi'        => 'nullable|string|max:255',
+            'jalur'        => 'nullable|string|max:100',
+            'search'       => 'nullable|string|max:255',
+            'per_page'     => 'nullable|integer|min:1|max:500',
         ]);
 
         $query = StudyTracer::query()
@@ -26,6 +29,16 @@ class AlumniController extends Controller
             $univ = trim($validated['univ']);
             $query->whereHas('perguruanTinggi', function ($q) use ($univ) {
                 $q->whereLike('nama_pt', "%{$univ}%");
+            });
+        }
+
+        if (! empty($validated['jenis_kampus'])) {
+            $jenis = trim($validated['jenis_kampus']);
+            $aliases = strcasecmp($jenis, 'Kedinasan') === 0 || strcasecmp($jenis, 'Ikatan Dinas') === 0
+                ? ['Kedinasan', 'Ikatan Dinas']
+                : [$jenis];
+            $query->whereHas('perguruanTinggi', function ($q) use ($aliases) {
+                $q->whereIn('jenis_pt', $aliases);
             });
         }
 
@@ -74,6 +87,31 @@ class AlumniController extends Controller
         return response()->json($this->formatAlumni($st, true));
     }
 
+    public function destroy($id)
+    {
+        $st = StudyTracer::find($id);
+
+        if (! $st) {
+            return response()->json([
+                'message' => 'Data alumni tidak ditemukan',
+            ], 404);
+        }
+
+        DB::transaction(function () use ($st) {
+            if (Schema::hasTable('school_scholarship_observations')) {
+                DB::table('school_scholarship_observations')
+                    ->where('study_tracer_id', $st->id)
+                    ->update(['study_tracer_id' => null]);
+            }
+
+            $st->delete();
+        });
+
+        return response()->json([
+            'message' => 'Data alumni berhasil dihapus.',
+        ]);
+    }
+
     public function filterOptions()
     {
         return response()->json($this->buildFilterOptions());
@@ -98,6 +136,7 @@ class AlumniController extends Controller
             'univ'               => $st->perguruanTinggi->nama_pt ?? null,
             'univ_singkat'       => $st->perguruanTinggi->nama_singkat ?? null,
             'provinsi'           => $st->perguruanTinggi->provinsi ?? null,
+            'jenis_kampus'       => $this->resolveJenisKampus($st),
             'prodi'              => $st->program_studi,
             'strata'             => $st->strata_pendidikan,
             'jalur_masuk'        => $st->jalur_masuk,
@@ -115,6 +154,40 @@ class AlumniController extends Controller
         }
 
         return $base;
+    }
+
+    private function resolveJenisKampus(StudyTracer $st): ?string
+    {
+        $jalur = strtoupper(trim((string) $st->jalur_masuk));
+        if ($jalur === 'SWASTA') {
+            return 'Swasta';
+        }
+        if ($jalur === 'KEDINASAN') {
+            return 'Kedinasan';
+        }
+        if ($jalur === 'LUAR NEGERI') {
+            return 'Luar Negeri';
+        }
+
+        $rawJenis = trim((string) ($st->perguruanTinggi?->jenis_pt ?? ''));
+        $normalized = match (strtolower($rawJenis)) {
+            'negeri', 'ptn' => 'Negeri',
+            'swasta', 'pts' => 'Swasta',
+            'kedinasan', 'ikatan dinas', 'ptk' => 'Kedinasan',
+            'luar negeri', 'ptln' => 'Luar Negeri',
+            default => null,
+        };
+
+        if ($normalized !== null) {
+            return $normalized;
+        }
+
+        $namaPt = trim((string) ($st->perguruanTinggi?->nama_pt ?? ''));
+        if ($namaPt !== '') {
+            return PerguruanTinggiClassifier::classify($namaPt);
+        }
+
+        return null;
     }
 
     private function buildFilterOptions(): array

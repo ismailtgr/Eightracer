@@ -148,6 +148,7 @@ Route::middleware(['auth:sanctum', 'administrator'])->group(function () {
     Route::get('/siswa', [SiswaController::class, 'index']);
     Route::apiResource('/siswa', SiswaAdminController::class)->except(['index']);
     Route::post('/alumni/import', [AlumniImportController::class, 'import']);
+    Route::delete('/alumni/{id}', [AlumniController::class, 'destroy'])->whereNumber('id');
     Route::post('/alumni/{id}/progress', [\App\Http\Controllers\Api\AlumniProgressEditorController::class, 'save'])->whereNumber('id');
     foreach (['orang-tua', 'wali', 'media-sosial', 'bantuan'] as $relation) {
         Route::get("/siswa/{siswa}/{$relation}", [StudentRelatedDataController::class, 'index'])->defaults('relation', $relation);
