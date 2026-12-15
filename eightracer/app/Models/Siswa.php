@@ -23,6 +23,7 @@ class Siswa extends Model
         'nis',
         'nama_lengkap',
         'nama_panggilan',
+        'foto_profil',
         'jenis_kelamin',
         'tempat_lahir',
         'tanggal_lahir',

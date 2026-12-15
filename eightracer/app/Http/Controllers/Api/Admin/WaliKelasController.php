@@ -323,7 +323,7 @@ class WaliKelasController extends Controller
     {
         $kelasCollection = $g->kelasBinaan->sortBy('nama_kelas', SORT_NATURAL)->values();
         $kelasUtama      = $kelasCollection->first();
-        $totalSiswa      = $kelasCollection->sum(fn (Kelas $k) => $k->riwayatKelas->count());
+        $totalSiswa      = $kelasUtama ? $kelasUtama->riwayatKelas->count() : 0;
 
         return [
             'id'              => $g->id,
