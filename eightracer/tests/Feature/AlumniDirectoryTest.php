@@ -22,6 +22,7 @@ class AlumniDirectoryTest extends TestCase
         $page = $this->getJson('/api/b4/alumni?include_filters=1')->assertOk()
             ->assertJsonPath('total', 2)->assertJsonPath('per_page', 8)
             ->assertJsonPath('data.0.status_terakhir', null)->assertJsonCount(2, 'filters.universities');
+        $this->assertIsInt($page->json('data.0.tahun_lulus'));
         $this->assertStringNotContainsString('PRIVATE_SOURCE', $page->getContent());
         $this->assertStringNotContainsString('PRIVATE_PHONE', $page->getContent());
         $page->assertJsonMissingPath('data.0.siswa')->assertJsonMissingPath('data.0.kontak_wa_terbaru');

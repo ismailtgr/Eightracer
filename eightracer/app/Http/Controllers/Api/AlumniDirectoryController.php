@@ -20,11 +20,17 @@ class AlumniDirectoryController extends Controller
     private function row(StudyTracer $record): array
     {
         $latest = $record->alumniProgress->first(fn ($p) => (int) $p->siswa_id === (int) $record->siswa_id);
+        $graduationYear = $record->siswa?->tahun_lulus;
+        $graduationYear = is_int($graduationYear) && $graduationYear >= 1000 && $graduationYear <= 9999
+            ? $graduationYear
+            : (is_string($graduationYear) && preg_match('/^\d{4}$/', trim($graduationYear))
+                ? (int) trim($graduationYear)
+                : null);
 
         return [
             'id' => $record->id, 'siswa_id' => $record->siswa_id,
             'nama_lengkap' => $record->siswa?->nama_lengkap,
-            'tahun_lulus' => $record->siswa?->tahun_lulus,
+            'tahun_lulus' => $graduationYear,
             'perguruan_tinggi' => $record->perguruanTinggi?->only(['id', 'nama_pt', 'jenis_pt']),
             'program_studi' => $record->program_studi, 'jalur_masuk' => app(AlumniAdmissionPath::class)->label($record),
             'status_penerimaan' => $record->status_penerimaan,
