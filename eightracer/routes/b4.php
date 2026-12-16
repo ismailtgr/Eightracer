@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AdminScholarshipCatalogController;
 use App\Http\Controllers\Api\AlumniAdmissionEditorController;
+use App\Http\Controllers\Api\AlumniBulkImportController;
 use App\Http\Controllers\Api\AlumniDirectoryController;
 use App\Http\Controllers\Api\AlumniProgressController;
 use App\Http\Controllers\Api\AlumniProgressEditorController;
@@ -39,6 +40,8 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
     Route::middleware('administrator')->group(function () {
         Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
         Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
+        Route::post('/alumni/bulk-import', [AlumniBulkImportController::class, 'import']);
+        Route::post('/alumni/bulk-workbook', [AlumniBulkImportController::class, 'importWorkbook']);
         Route::get('/alumni/progress', [AlumniProgressController::class, 'index']);
         Route::get('/alumni/{siswa}/progress', [AlumniProgressController::class, 'showBySiswa'])->whereNumber('siswa');
         Route::get('/alumni/{siswa}/timeline', [AlumniProgressController::class, 'timeline'])->whereNumber('siswa');
