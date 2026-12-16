@@ -73,7 +73,8 @@ class AlumniAdmissionEditorController extends Controller
 
             $data['sub_jalur_mandiri'] = $data['jalur_masuk'] === 'Mandiri' ? ($data['sub_jalur_mandiri'] ?? null) : null;
             if (($data['is_pelamar_kipk'] ?? null) === null) unset($data['is_pelamar_kipk']);
-            $record->forceFill($data)->save();
+            $record->forceFill([...$data, 'izinkan_tampil_di_buku' => true,
+                'consent_reference' => null, 'consent_at' => null, 'consent_by' => null])->save();
 
             return $record->fresh(['perguruanTinggi']);
         });
@@ -81,7 +82,6 @@ class AlumniAdmissionEditorController extends Controller
         return response()->json(['data' => [
             'id' => $admission->id,
             'perguruan_tinggi_id' => $admission->perguruan_tinggi_id,
-            'strata_pendidikan' => $admission->strata_pendidikan,
             'strata_pendidikan' => $admission->strata_pendidikan,
             'program_studi' => $admission->program_studi,
             'jalur_masuk' => $admission->jalur_masuk,

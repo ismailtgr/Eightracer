@@ -63,19 +63,21 @@ class AlumniScholarshipEvidenceTest extends TestCase
         $this->assertSame('Bebas IPI',app(AlumniScholarshipEvidence::class)->summarize($a)['beasiswa'][0]['nama_beasiswa']);
     }
 
-    public function test_published_projection_excludes_unpublished_progress_and_school_sources(): void
+    public function test_b4_student_projection_syncs_progress_and_school_sources_without_consent(): void
     {
         $s=$this->student();$a=$this->admission($s);$this->source($s,$a,'BEASISWA TELADAN');
         AlumniProgress::create(['siswa_id'=>$s->id,'study_tracer_id'=>$a->id,'tahun_lulus'=>2026,
             'periode'=>'Ganjil 2026/2027','semester'=>1,'is_current'=>true,'tanggal_update'=>today(),
             'is_published'=>false,'penerima_kipk'=>true]);
-        $summary=app(AlumniScholarshipEvidence::class)->summarize($a,true,false);
-        $this->assertNull($summary['penerima_kipk']);$this->assertSame([],$summary['beasiswa']);
-        $a->forceFill(['izinkan_tampil_di_buku'=>true])->save();
+        $summary=app(AlumniScholarshipEvidence::class)->summarize($a,false,true);
+        $this->assertTrue($summary['penerima_kipk']);
+        $this->assertSame('BEASISWA TELADAN',$summary['beasiswa'][0]['nama_beasiswa']);
         $this->app->instance('env','production');$this->signIn($this->account());
         $this->getJson('/api/jejak-alumni/'.$a->id)->assertOk()
-            ->assertJsonPath('data.scholarship_summary.penerima_kipk',null)
-            ->assertJsonCount(0,'data.scholarship_summary.beasiswa')->assertDontSee('BEASISWA TELADAN');
+            ->assertJsonPath('data.scholarship_summary.penerima_kipk',true)
+            ->assertJsonPath('data.scholarship_summary.beasiswa.0.nama_beasiswa','BEASISWA TELADAN')
+            ->assertJsonPath('data.progress.0.penerima_kipk',true)
+            ->assertJsonPath('data.progress.0.nominal_ukt',null);
     }
 
     public function test_local_preview_preserves_actual_identity_and_source_without_demo_details(): void

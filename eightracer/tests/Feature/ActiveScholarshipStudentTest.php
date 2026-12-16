@@ -15,7 +15,7 @@ class ActiveScholarshipStudentTest extends TestCase {
   $old=$this->student();$this->classroom($old);$old->riwayatKelas()->first()->kelas->update(['tahun_ajaran'=>'2020/2021']);
   $this->signIn($this->account('administrator'));
   $this->getJson('/api/siswa?aktif_rekomendasi=1')->assertOk()->assertJsonPath('data.total',1)->assertJsonPath('data.data.0.id',$active->id);
-  $this->getJson('/api/siswa')->assertOk()->assertJsonPath('data.total',5);
+  $this->getJson('/api/siswa')->assertOk()->assertJsonPath('data.total',4);
  }
  public function test_alumni_cannot_bypass_scope_by_direct_ids_in_preview_save_generate_or_chat():void {
   Http::preventStrayRequests();

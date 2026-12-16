@@ -93,6 +93,9 @@ class AlumniDirectoryController extends Controller
                     ->distinct()->orderBy('program_studi')->pluck('program_studi'),
                 'admission_paths' => (clone $base)->whereNotNull('jalur_masuk')->whereNotIn('jalur_masuk', ['', 'Lainnya'])
                     ->distinct()->pluck('jalur_masuk')->merge($sourcePaths->filter()->values())->unique()->sort()->values(),
+                'graduation_years' => \App\Models\Siswa::whereIn('id', (clone $base)->select('siswa_id'))
+                    ->whereNotNull('tahun_lulus')->distinct()->orderByDesc('tahun_lulus')->pluck('tahun_lulus')
+                    ->map(fn ($year) => (string) $year)->values(),
             ];
         }
 

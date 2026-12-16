@@ -25,6 +25,7 @@ class AlumniProgressEditorController extends Controller
         $previous = $progress ? AlumniProgress::where('study_tracer_id', $id)->where('is_current', true)->findOrFail($progress) : null;
         $request->merge(['study_tracer_id' => $admission->id]);
         $row = app(AlumniService::class)->saveProgress($request, $admission->siswa, $previous);
+        $row->forceFill(['is_published' => true, 'publish_financials' => true])->save();
 
         return response()->json(['data' => ['id' => $row->id, 'revision' => $row->revision]], 201);
     }

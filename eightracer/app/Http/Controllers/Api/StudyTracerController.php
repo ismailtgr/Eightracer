@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\DB;
 
 class StudyTracerController extends Controller
 {
-    private function query(Request $r, bool $public = false)
+    private function query(Request $r, bool $public = false, bool $b4StudentSync = false)
     {
         $r->validate(['search' => 'nullable|string|max:100', 'angkatan' => 'nullable|digits:4', 'jenis_pt' => 'nullable|in:Negeri,Swasta,Kedinasan,Luar Negeri', 'program_studi' => 'nullable|string|max:100', 'jalur_masuk' => 'nullable|string|max:50', 'perguruan_tinggi_id' => 'nullable|integer', 'penerima_kipk' => 'nullable|boolean', 'beasiswa_id' => 'nullable|integer|exists:basis_data_beasiswa,id', 'per_page' => 'sometimes|integer|between:1,100']);
         $r->validate(['page' => 'sometimes|integer|min:1', 'include_filters' => 'sometimes|boolean']);
         $q = StudyTracer::with(['siswa', 'perguruanTinggi']);
         if ($public) {
-            $q->with('prestasi')->where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima')
+            $q->with('prestasi')->when(! $b4StudentSync, fn ($query) => $query->where('izinkan_tampil_di_buku', true))->where('status_penerimaan', 'diterima')
                 ->whereHas('siswa', fn ($s) => LocalExampleRecords::exclude($s));
         }
         if ($r->filled('search')) {
@@ -48,14 +48,14 @@ class StudyTracerController extends Controller
             }
         }
         if ($r->filled('jalur_masuk')) {
-            $fallback = StudyTracer::where('jalur_masuk', 'Lainnya')->when($public, fn ($t) => $t->where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima'))
+            $fallback = StudyTracer::where('jalur_masuk', 'Lainnya')->when($public, fn ($t) => $t->when(! $b4StudentSync, fn ($query) => $query->where('izinkan_tampil_di_buku', true))->where('status_penerimaan', 'diterima'))
                 ->with('siswa')->get()->filter(fn ($t) => app(AlumniAdmissionPath::class)->label($t) === $r->input('jalur_masuk'))->pluck('id');
             $q->where(fn ($t) => $t->where('jalur_masuk', $r->input('jalur_masuk'))->orWhereIn('id', $fallback));
         }
         if ($r->has('penerima_kipk') || $r->filled('beasiswa_id')) {
             $q->whereHas('alumniProgress', function ($p) use ($r, $public) {
                 $p->where('is_current', true);
-                if ($public) {
+                if ($public && ! $b4StudentSync) {
                     $p->where('is_published', true);
                 }if ($r->has('penerima_kipk')) {
                     $p->where('penerima_kipk', $r->boolean('penerima_kipk'));
@@ -110,6 +110,16 @@ class StudyTracerController extends Controller
 
     public function studentIndex(Request $r, AlumniService $service)
     {
+        return $this->studentIndexFor($r, $service, false);
+    }
+
+    public function b4StudentIndex(Request $r, AlumniService $service)
+    {
+        return $this->studentIndexFor($r, $service, true);
+    }
+
+    private function studentIndexFor(Request $r, AlumniService $service, bool $b4StudentSync)
+    {
         $preview = app(\App\Services\School\LocalStudentPreview::class);
         if ($preview->enabled($r)) {
             $result = $this->query($r)->where('status_penerimaan', 'diterima')
@@ -126,13 +136,13 @@ class StudyTracerController extends Controller
             }
             return response()->json($result + ['preview' => true, 'notice' => 'Pratinjau lokal data alumni; izin publikasi belum diubah.']);
         }
-        $query = $this->query($r, true)->with(['alumniProgress' => fn ($q) => $q->where('is_current', true)->where('is_published', true)
+        $query = $this->query($r, true, $b4StudentSync)->with(['alumniProgress' => fn ($q) => $q->where('is_current', true)->when(! $b4StudentSync, fn ($query) => $query->where('is_published', true))
             ->orderByDesc('tanggal_update')->orderByDesc('id')]);
         $result = $query->latest('id')->paginate($r->integer('per_page', 20))->through(fn ($t) => [
-            ...$service->admission($t), 'latest_progress' => $t->alumniProgress->first() ? $service->progress($t->alumniProgress->first()) : null,
+            ...$service->admission($t), 'latest_progress' => $t->alumniProgress->first() ? $service->progress($t->alumniProgress->first()->forceFill(['publish_financials' => $b4StudentSync || $t->alumniProgress->first()->publish_financials])) : null,
         ])->toArray();
         if ($r->boolean('include_filters')) {
-            $visible = StudyTracer::where('izinkan_tampil_di_buku', true)->where('status_penerimaan', 'diterima')
+            $visible = StudyTracer::when(! $b4StudentSync, fn ($query) => $query->where('izinkan_tampil_di_buku', true))->where('status_penerimaan', 'diterima')
                 ->whereHas('siswa', fn ($query) => LocalExampleRecords::exclude($query))
                 ->with(['siswa:id,tahun_lulus,catatan', 'perguruanTinggi:id,nama_pt'])
                 ->get(['id','siswa_id','perguruan_tinggi_id','program_studi','jalur_masuk','strata_pendidikan']);
@@ -141,16 +151,26 @@ class StudyTracerController extends Controller
                 'universities' => $visible->filter(fn ($t) => $t->perguruanTinggi)->map(fn ($t) => ['value' => (string) $t->perguruan_tinggi_id, 'label' => $t->perguruanTinggi->nama_pt])->unique('value')->sortBy('label')->values(),
                 'programs' => $visible->pluck('program_studi')->filter()->unique()->sort()->values(),
                 'paths' => $visible->map(fn ($t) => app(AlumniAdmissionPath::class)->label($t))->filter()->unique()->sort()->values(),
-                'scholarships' => AlumniProgress::where('is_current', true)->where('is_published', true)->whereIn('study_tracer_id', $visible->pluck('id'))
+                'scholarships' => AlumniProgress::where('is_current', true)->when(! $b4StudentSync, fn ($query) => $query->where('is_published', true))->whereIn('study_tracer_id', $visible->pluck('id'))
                     ->with('alumniProgressBeasiswa.beasiswa')->get()->flatMap(fn ($p) => $p->alumniProgressBeasiswa->where('status_beasiswa', 'diterima'))
                     ->map(fn ($a) => ['value' => (string) $a->beasiswa_id, 'label' => $a->beasiswa_snapshot['nama_beasiswa'] ?? $a->beasiswa?->nama_beasiswa])->unique('value')->values(),
             ];
         }
-        $result['notice'] = 'Menampilkan alumni yang telah dipublikasikan sekolah; progres dan nominal mengikuti izin publikasi masing-masing.';
+        $result['notice'] = $b4StudentSync ? 'Menampilkan data alumni B4 yang tercatat dan diterima.' : 'Menampilkan alumni yang telah dipublikasikan sekolah; progres dan nominal mengikuti izin publikasi masing-masing.';
         return response()->json($result);
     }
 
     public function studentShow(Request $request, int $id, AlumniService $service)
+    {
+        return $this->studentShowFor($request, $id, $service, false);
+    }
+
+    public function b4StudentShow(Request $request, int $id, AlumniService $service)
+    {
+        return $this->studentShowFor($request, $id, $service, true);
+    }
+
+    private function studentShowFor(Request $request, int $id, AlumniService $service, bool $b4StudentSync)
     {
         $preview = app(\App\Services\School\LocalStudentPreview::class);
         if ($preview->enabled($request)) {
@@ -158,7 +178,6 @@ class StudyTracerController extends Controller
             $progress = $row->alumniProgress()
                 ->where('siswa_id', $row->siswa_id)
                 ->where('is_current', true)
-                ->whereNotNull('semester')
                 ->with('alumniProgressBeasiswa.beasiswa')
                 ->orderBy('semester')->orderBy('tanggal_update')->orderBy('id')
                 ->get()->map(fn ($p) => $service->progress($p))->values();
@@ -185,7 +204,7 @@ class StudyTracerController extends Controller
             ]]);
         }
 
-        $record = StudyTracer::where('izinkan_tampil_di_buku', true)
+        $record = StudyTracer::when(! $b4StudentSync, fn ($query) => $query->where('izinkan_tampil_di_buku', true))
             ->where('status_penerimaan', 'diterima')
             ->whereHas('siswa', fn ($query) => \App\Services\School\LocalExampleRecords::exclude($query))
             ->with(['siswa', 'perguruanTinggi', 'prestasi'])->findOrFail($id);
@@ -193,11 +212,10 @@ class StudyTracerController extends Controller
         $progress = $record->alumniProgress()
             ->where('siswa_id', $record->siswa_id)
             ->where('is_current', true)
-            ->where('is_published', true)
-            ->whereNotNull('semester')
+            ->when(! $b4StudentSync, fn ($query) => $query->where('is_published', true))
             ->with('alumniProgressBeasiswa.beasiswa')
             ->orderBy('semester')->orderBy('tanggal_update')->orderBy('id')
-            ->get()->map(fn ($row) => $service->progress($row))->values();
+            ->get()->map(fn ($row) => $service->progress($row->forceFill(['publish_financials' => $b4StudentSync || $row->publish_financials])))->values();
 
         $education = app(AlumniTimeline::class)->educationEvents($record);
         $timeline = collect($education)
@@ -210,8 +228,11 @@ class StudyTracerController extends Controller
             ]))->values();
 
         return response()->json(['data' => [
-            'masuk_pt' => $service->admission($record),
-            'scholarship_summary' => app(\App\Services\School\AlumniScholarshipEvidence::class)->summarize($record, true, false),
+            'masuk_pt' => [...$service->admission($record), ...($b4StudentSync ? [
+                'nilai_rapor_pendaftaran' => $record->nilai_rapor_pendaftaran,
+                'skor_utbk' => $record->skor_utbk,
+            ] : [])],
+            'scholarship_summary' => app(\App\Services\School\AlumniScholarshipEvidence::class)->summarize($record, ! $b4StudentSync, $b4StudentSync),
             'progress' => $progress,
             'education_events' => $education,
             'timeline' => $timeline,

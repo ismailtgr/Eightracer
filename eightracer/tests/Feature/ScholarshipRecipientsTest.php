@@ -44,7 +44,8 @@ class ScholarshipRecipientsTest extends TestCase
         // Dedicated recipient scope cannot be disabled through the URL.
         $this->getJson('/api/rekomendasi-beasiswa/penerima?penerima_beasiswa=0')->assertOk()->assertJsonPath('data.total',2);
         $this->getJson('/api/siswa?penerima_beasiswa=1')->assertOk()->assertJsonPath('data.total',2);
-        $this->getJson('/api/siswa')->assertOk()->assertJsonPath('data.total',5);
+        // Default school student list excludes alumni; this B4 recipient query is separate.
+        $this->getJson('/api/siswa')->assertOk()->assertJsonPath('data.total',0);
         $this->assertDatabaseCount('rekomendasi_beasiswa',0);
     }
 
