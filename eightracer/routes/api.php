@@ -220,8 +220,10 @@ Route::middleware(['auth:sanctum', 'role:administrator,guru'])->group(function (
     Route::post('/siswa/import',                                        [SiswaImportController::class, 'import']);
     Route::post('/nilai-rapor/import',                                  [NilaiRaporImportController::class, 'import']);
     Route::post('/asesmen/import',                                      [AsesmenImportController::class, 'import']);
+    Route::get('/admin/manajemen-data/template/{jenis}',                [ManajemenDataController::class, 'downloadTemplate']);
     Route::get('/admin/manajemen-data/siswa',                           [ManajemenDataController::class, 'index']);
     Route::get('/admin/manajemen-data/siswa/{siswa}',                   [ManajemenDataController::class, 'show']);
+    Route::put('/admin/manajemen-data/siswa/{siswa}',                   [ManajemenDataController::class, 'update']);
     Route::put('/admin/manajemen-data/siswa/{siswa}/pindah-kelas',      [ManajemenDataController::class, 'pindahKelas']);
 
     Route::get('/admin/dashboard-konseling',                            [RekomendasiMapelController::class, 'dashboard']);
