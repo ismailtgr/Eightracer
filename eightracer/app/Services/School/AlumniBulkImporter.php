@@ -33,8 +33,93 @@ class AlumniBulkImporter
 
     public const VALID_SCHOLARSHIP_STATUSES = ['proses', 'diterima', 'ditolak'];
 
+    public function preview(array $rows): array
+    {
+        if (count($rows) === 0 || count($rows) > 500) {
+            throw ValidationException::withMessages(['rows' => ['Unggah antara 1 sampai 500 baris alumni.']]);
+        }
+
+        $today = now('Asia/Jakarta')->toDateString();
+        $normalized = [];
+        $errors = [];
+        foreach (array_values($rows) as $index => $raw) {
+            if (! is_array($raw)) {
+                $errors["rows.{$index}.nama_lengkap"][] = 'Format baris tidak valid.';
+                continue;
+            }
+            $item = $this->normalizeRow($raw, $index, $today, $errors);
+            if ($item !== null) {
+                $normalized[$index] = $item;
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $nameKeys = collect($normalized)->pluck('nama_lengkap')->map(fn ($value) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($value))))->unique()->values()->all();
+        $nisns = collect($normalized)->pluck('nisn')->filter()->unique()->values()->all();
+        $students = Siswa::with(['studyTracer.perguruanTinggi', 'riwayatKelas.kelas'])
+            ->where(function ($query) use ($nameKeys, $nisns) {
+                if ($nisns !== []) $query->whereIn('nisn', $nisns);
+                if ($nameKeys !== []) {
+                    $method = $nisns === [] ? 'whereRaw' : 'orWhereRaw';
+                    $query->{$method}('LOWER(TRIM(nama_lengkap)) IN ('.implode(',', array_fill(0, count($nameKeys), '?')).')', $nameKeys);
+                }
+            })->get();
+
+        $campusKeys = collect($normalized)->pluck('nama_pt')->map(fn ($value) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($value))))->unique()->values()->all();
+        $universities = PerguruanTinggi::where(function ($query) use ($campusKeys) {
+            $marks = implode(',', array_fill(0, count($campusKeys), '?'));
+            $query->whereRaw('LOWER(TRIM(nama_pt)) IN ('.$marks.')', $campusKeys)
+                ->orWhereRaw('LOWER(TRIM(nama_singkat)) IN ('.$marks.')', $campusKeys);
+        })->get(['id', 'nama_pt', 'nama_singkat']);
+        $universityIdsByKey = [];
+        foreach ($universities as $university) {
+            foreach ([$university->nama_pt, $university->nama_singkat] as $campusName) {
+                if (! filled($campusName)) continue;
+                $key = mb_strtolower(preg_replace('/\s+/u', ' ', trim($campusName)));
+                if (array_key_exists($key, $universityIdsByKey) && $universityIdsByKey[$key] !== (int) $university->id) {
+                    $universityIdsByKey[$key] = null;
+                } elseif (! array_key_exists($key, $universityIdsByKey)) {
+                    $universityIdsByKey[$key] = (int) $university->id;
+                }
+            }
+        }
+
+        $seen = [];
+        return collect($normalized)->map(function (array $item, int $index) use (&$seen, $students, $universityIdsByKey) {
+            $identity = $this->importIdentityKey($item);
+            if (isset($seen[$identity])) {
+                return ['row' => $index, 'status' => 'duplicate_in_file', 'duplicate_of' => $seen[$identity], 'name' => $item['nama_lengkap'], 'university' => $item['nama_pt'], 'program' => $item['program_studi']];
+            }
+            $seen[$identity] = $index + 1;
+
+            $student = $this->findStudentInCandidates($item, $students);
+            $campusKey = mb_strtolower(preg_replace('/\s+/u', ' ', trim($item['nama_pt'])));
+            $universityId = $universityIdsByKey[$campusKey] ?? null;
+            $admissionExists = false;
+            if ($student && $universityId) {
+                $query = StudyTracer::where('siswa_id', $student->id)
+                    ->where('perguruan_tinggi_id', $universityId)
+                    ->whereRaw('LOWER(TRIM(program_studi)) = ?', [mb_strtolower(preg_replace('/\s+/u', ' ', trim($item['program_studi'])))])
+                    ->whereRaw('LOWER(TRIM(jalur_masuk)) = ?', [mb_strtolower(trim($item['jalur_masuk']))]);
+                $admissionExists = $query->exists();
+            }
+
+            return [
+                'row' => $index,
+                'status' => $admissionExists ? 'existing_admission' : ($student ? 'existing_student' : 'new'),
+                'name' => $item['nama_lengkap'],
+                'university' => $item['nama_pt'],
+                'program' => $item['program_studi'],
+            ];
+        })->values()->all();
+    }
+
     public function import(array $rows, bool $publishToStudent, User $actor): array
     {
+        // B4 alumni records are shared with authenticated students from the
+        // same source of truth as the admin directory.
         if (count($rows) === 0) {
             throw ValidationException::withMessages(['rows' => ['Minimal harus ada 1 baris data alumni untuk diimpor.']]);
         }
@@ -45,6 +130,7 @@ class AlumniBulkImporter
         $today = now('Asia/Jakarta')->toDateString();
         $normalized = [];
         $errors = [];
+        $seenAdmissions = [];
 
         foreach (array_values($rows) as $index => $raw) {
             if (! is_array($raw)) {
@@ -53,6 +139,12 @@ class AlumniBulkImporter
             }
             $row = $this->normalizeRow($raw, $index, $today, $errors);
             if ($row !== null) {
+                $admissionKey = $this->importIdentityKey($row);
+                if (isset($seenAdmissions[$admissionKey])) {
+                    $errors["rows.{$index}.nama_lengkap"][] = 'Data penerimaan ini sama dengan baris '.$seenAdmissions[$admissionKey].' di file. Hapus baris duplikat agar satu penerimaan tidak tercatat dua kali.';
+                    continue;
+                }
+                $seenAdmissions[$admissionKey] = $index + 1;
                 $normalized[$index] = $row;
             }
         }
@@ -278,9 +370,9 @@ class AlumniBulkImporter
         ];
 
         $validator = Validator::make($candidate, [
-            'periode' => 'required|string|max:50',
-            'semester' => 'required|integer|between:1,40',
-            'status_pendidikan' => 'required|in:'.implode(',', self::VALID_EDU_STATUSES),
+            'periode' => 'nullable|string|max:50',
+            'semester' => 'nullable|integer|between:1,40',
+            'status_pendidikan' => 'nullable|in:'.implode(',', self::VALID_EDU_STATUSES),
             'ipk_terkini' => 'nullable|numeric|between:0,4',
             'nominal_ukt' => 'nullable|numeric|between:0,9999999999999',
             'nominal_ipi' => 'nullable|numeric|between:0,9999999999999',
@@ -357,7 +449,7 @@ class AlumniBulkImporter
 
         return [
             'periode' => $candidate['periode'],
-            'semester' => (int) $candidate['semester'],
+            'semester' => $candidate['semester'] !== null ? (int) $candidate['semester'] : null,
             'status_pendidikan' => $candidate['status_pendidikan'],
             'ipk_terkini' => $candidate['ipk_terkini'] !== null ? (float) $candidate['ipk_terkini'] : null,
             'penerima_kipk' => $kipk,
@@ -378,13 +470,42 @@ class AlumniBulkImporter
         if ($student === null) {
             $normalizedName = Str::lower(preg_replace('/\s+/u', ' ', trim($item['nama_lengkap'])));
             $matches = Siswa::whereRaw('LOWER(TRIM(nama_lengkap)) = ?', [$normalizedName])
+                ->with(['studyTracer.perguruanTinggi', 'riwayatKelas.kelas'])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
 
             if ($matches->isNotEmpty()) {
-                $sameCohort = $matches->first(fn (Siswa $s) => (int) $s->tahun_lulus === (int) $item['tahun_lulus']);
-                $student = $sameCohort ?? $matches->first(fn (Siswa $s) => $s->tahun_lulus === null);
+                $sameCohort = $matches->filter(fn (Siswa $s) => (string) $s->tahun_lulus === (string) $item['tahun_lulus']);
+                if ($sameCohort->count() === 1) {
+                    $student = $sameCohort->first();
+                } elseif ($sameCohort->count() > 1) {
+                    $student = $this->pickMatchingAlumniCandidate($sameCohort, $item);
+                }
+
+                if ($student === null) {
+                    // Match alumni from B3 imports whose tahun_lulus was not yet filled,
+                    // without accidentally colliding with active SMA students.
+                    $ungraduatedAlumni = $matches->filter(function (Siswa $s) {
+                        if ($s->tahun_lulus !== null) {
+                            return false;
+                        }
+                        if ($s->studyTracer->isNotEmpty()) {
+                            return true;
+                        }
+                        $hasActiveClass = $s->riwayatKelas->contains(
+                            fn ($rk) => ! $rk->tanggal_selesai && in_array((int) ($rk->kelas?->tingkat ?? 0), [10, 11, 12], true)
+                        );
+
+                        return ! $hasActiveClass;
+                    });
+
+                    if ($ungraduatedAlumni->count() === 1) {
+                        $student = $ungraduatedAlumni->first();
+                    } elseif ($ungraduatedAlumni->count() > 1) {
+                        $student = $this->pickMatchingAlumniCandidate($ungraduatedAlumni, $item);
+                    }
+                }
 
                 if ($student && $item['nisn'] !== null && filled($student->nisn) && $student->nisn !== $item['nisn']) {
                     throw ValidationException::withMessages([
@@ -400,8 +521,8 @@ class AlumniBulkImporter
                 'user_id' => null,
                 'nisn' => $item['nisn'],
                 'nama_lengkap' => $item['nama_lengkap'],
-                'jenis_kelamin' => $item['jenis_kelamin'] ?? 'L',
-                'tahun_lulus' => $item['tahun_lulus'],
+                'jenis_kelamin' => $item['jenis_kelamin'],
+                'tahun_lulus' => (string) $item['tahun_lulus'],
                 'catatan' => $notes,
             ]);
 
@@ -413,7 +534,7 @@ class AlumniBulkImporter
             $updates['nisn'] = $item['nisn'];
         }
         if ($student->tahun_lulus === null) {
-            $updates['tahun_lulus'] = $item['tahun_lulus'];
+            $updates['tahun_lulus'] = (string) $item['tahun_lulus'];
         }
         if ($item['jenis_kelamin'] !== null && ! filled($student->jenis_kelamin)) {
             $updates['jenis_kelamin'] = $item['jenis_kelamin'];
@@ -427,6 +548,61 @@ class AlumniBulkImporter
         }
 
         return [$student, false];
+    }
+
+    private function findStudentInCandidates(array $item, \Illuminate\Support\Collection $students): ?Siswa
+    {
+        if ($item['nisn'] !== null) {
+            $student = $students->first(fn (Siswa $candidate) => $candidate->nisn === $item['nisn']);
+            if ($student) return $student;
+        }
+
+        $normalizedName = Str::lower(preg_replace('/\s+/u', ' ', trim($item['nama_lengkap'])));
+        $matches = $students->filter(fn (Siswa $candidate) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($candidate->nama_lengkap))) === $normalizedName)->sortBy('id');
+        $sameCohort = $matches->filter(fn (Siswa $s) => (string) $s->tahun_lulus === (string) $item['tahun_lulus']);
+        if ($sameCohort->count() === 1) {
+            return $sameCohort->first();
+        }
+        if ($sameCohort->count() > 1) {
+            return $this->pickMatchingAlumniCandidate($sameCohort, $item);
+        }
+
+        $ungraduatedAlumni = $matches->filter(function (Siswa $s) {
+            if ($s->tahun_lulus !== null) return false;
+            if ($s->studyTracer->isNotEmpty()) return true;
+            return ! $s->riwayatKelas->contains(fn ($rk) => ! $rk->tanggal_selesai && in_array((int) ($rk->kelas?->tingkat ?? 0), [10, 11, 12], true));
+        });
+        if ($ungraduatedAlumni->count() === 1) return $ungraduatedAlumni->first();
+        if ($ungraduatedAlumni->count() > 1) return $this->pickMatchingAlumniCandidate($ungraduatedAlumni, $item);
+
+        return null;
+    }
+
+    private function importIdentityKey(array $row): string
+    {
+        $studentKey = $row['nisn'] !== null
+            ? 'nisn:'.$row['nisn']
+            : 'name:'.mb_strtolower(preg_replace('/\s+/u', ' ', trim($row['nama_lengkap']))).':'.$row['tahun_lulus'];
+
+        return implode('|', [$studentKey, mb_strtolower(trim($row['nama_pt'])), mb_strtolower(trim($row['program_studi'])), mb_strtolower(trim($row['jalur_masuk']))]);
+    }
+
+    private function pickMatchingAlumniCandidate(\Illuminate\Support\Collection $candidates, array $item): ?Siswa
+    {
+        $ptKey = mb_strtolower(preg_replace('/\s+/u', ' ', trim($item['nama_pt'])));
+        $prodiKey = mb_strtolower(preg_replace('/\s+/u', ' ', trim($item['program_studi'])));
+        $pathKey = mb_strtolower(trim($item['jalur_masuk']));
+
+        return $candidates->first(function (Siswa $s) use ($ptKey, $prodiKey, $pathKey) {
+            return $s->studyTracer->contains(function (StudyTracer $t) use ($ptKey, $prodiKey, $pathKey) {
+                $existingPtNames = collect([$t->perguruanTinggi?->nama_pt, $t->perguruanTinggi?->nama_singkat])
+                    ->filter()->map(fn ($name) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $name))));
+                $existingProdi = mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $t->program_studi)));
+
+                $existingPath = mb_strtolower(trim((string) $t->jalur_masuk));
+                return $existingPtNames->contains($ptKey) && $existingProdi === $prodiKey && $existingPath === $pathKey;
+            });
+        });
     }
 
     private function mergedNotes(?string $existingNotes, ?string $kelasTerakhir): ?string
@@ -453,6 +629,13 @@ class AlumniBulkImporter
         $key = mb_strtolower(preg_replace('/\s+/u', ' ', trim($namaPt)));
         $university = PerguruanTinggi::whereRaw('LOWER(TRIM(nama_pt)) = ?', [$key])->first();
 
+        if ($university === null) {
+            $shortMatches = PerguruanTinggi::whereRaw('LOWER(TRIM(nama_singkat)) = ?', [$key])->limit(2)->get();
+            if ($shortMatches->count() === 1) {
+                $university = $shortMatches->first();
+            }
+        }
+
         $resolvedKind = $jenisPt ?: PerguruanTinggiClassifier::classify($namaPt);
 
         if ($university === null) {
@@ -464,7 +647,8 @@ class AlumniBulkImporter
             ]);
         }
 
-        if (($jenisPt !== null && $university->jenis_pt !== $jenisPt) || empty($university->jenis_pt)) {
+        // Preserve shared master campus jenis_pt used by B3/Rasionalisasi unless currently empty.
+        if (empty($university->jenis_pt)) {
             $university->update(['jenis_pt' => $resolvedKind]);
         }
 
@@ -486,21 +670,25 @@ class AlumniBulkImporter
             ->where('perguruan_tinggi_id', $university->id)
             ->whereRaw('LOWER(TRIM(program_studi)) = ?', [$prodiKey])
             ->whereRaw('LOWER(TRIM(jalur_masuk)) = ?', [$pathKey]);
-
-        if ($item['tahun_masuk_pt'] !== null) {
-            $query->where(fn ($q) => $q->where('tahun_masuk_pt', $item['tahun_masuk_pt'])->orWhereNull('tahun_masuk_pt'));
-        }
-
-        $tracer = $query->lockForUpdate()->first() ?? new StudyTracer(['siswa_id' => $student->id]);
+        $candidates = $query->lockForUpdate()->get();
+        $tracer = ($item['tahun_masuk_pt'] !== null
+            ? $candidates->first(fn (StudyTracer $row) => (string) $row->tahun_masuk_pt === (string) $item['tahun_masuk_pt'])
+            : null)
+            ?? $candidates->first(fn (StudyTracer $row) => $row->tahun_masuk_pt === null)
+            ?? $candidates->first()
+            ?? new StudyTracer(['siswa_id' => $student->id]);
 
         $tracer->fill([
             'perguruan_tinggi_id' => $university->id,
             'program_studi' => $item['program_studi'],
             'strata_pendidikan' => $item['strata_pendidikan'],
             'jalur_masuk' => $item['jalur_masuk'],
-            'sub_jalur_mandiri' => $item['jalur_masuk'] === 'Mandiri' ? $item['sub_jalur_mandiri'] : null,
+            'sub_jalur_mandiri' => $item['jalur_masuk'] === 'Mandiri'
+                ? ($item['sub_jalur_mandiri'] ?? $tracer->sub_jalur_mandiri)
+                : null,
             'pilihan_ke' => $item['pilihan_ke'] ?? $tracer->pilihan_ke,
             'status_penerimaan' => $item['status_penerimaan'],
+            'izinkan_tampil_di_buku' => $publishToStudent && $item['status_penerimaan'] === 'diterima',
             'tahun_masuk_pt' => $item['tahun_masuk_pt'] ?? $tracer->tahun_masuk_pt,
             'tanggal_masuk_pt' => $item['tanggal_masuk_pt'] ?? $tracer->tanggal_masuk_pt,
             'nilai_rapor_pendaftaran' => $item['nilai_rapor_pendaftaran'] ?? $tracer->nilai_rapor_pendaftaran,
@@ -509,16 +697,7 @@ class AlumniBulkImporter
             'tanggal_pengisian' => $tracer->tanggal_pengisian?->toDateString() ?? $today,
         ]);
 
-        if ($publishToStudent && $item['status_penerimaan'] === 'diterima') {
-            $tracer->forceFill([
-                'izinkan_tampil_di_buku' => true,
-                'consent_reference' => 'Impor massal alumni oleh admin/guru BK',
-                'consent_at' => now(),
-                'consent_by' => $actor->id,
-            ]);
-        } elseif (! $tracer->exists) {
-            $tracer->forceFill(['izinkan_tampil_di_buku' => false]);
-        }
+        $tracer->forceFill(['consent_reference' => null, 'consent_at' => null, 'consent_by' => null]);
 
         $tracer->save();
 
@@ -533,32 +712,48 @@ class AlumniBulkImporter
         bool $publishToStudent,
         User $actor
     ): AlumniProgress {
-        $previous = AlumniProgress::where('study_tracer_id', $tracer->id)
-            ->where('periode', $progress['periode'])
+        $matchingProgress = AlumniProgress::where('study_tracer_id', $tracer->id);
+        if ($progress['periode'] !== null) {
+            $matchingProgress->where('periode', $progress['periode']);
+        } elseif ($progress['semester'] !== null) {
+            $matchingProgress->where('semester', $progress['semester']);
+        }
+
+        $previous = (clone $matchingProgress)
             ->where('is_current', true)
+            ->orderByRaw('tanggal_update DESC NULLS LAST')
+            ->orderByDesc('id')
             ->lockForUpdate()
             ->first();
 
-        $revision = (int) AlumniProgress::where('study_tracer_id', $tracer->id)
-            ->where('periode', $progress['periode'])
-            ->max('revision') + 1;
+        if ($previous && $progress['periode'] === null && $progress['semester'] === null) {
+            $matchingProgress = AlumniProgress::where('study_tracer_id', $tracer->id)
+                ->where('periode', $previous->periode)
+                ->where('semester', $previous->semester);
+            if ($previous->periode === null) $matchingProgress->whereNull('periode');
+            if ($previous->semester === null) $matchingProgress->whereNull('semester');
+        }
+
+        $maxRevision = (int) (clone $matchingProgress)->max('revision');
+
+        $revision = $maxRevision + 1;
 
         $oldAwards = collect();
         if ($previous) {
-            $revision = (int) $previous->revision + 1;
+            $revision = max($maxRevision + 1, (int) $previous->revision + 1);
             $oldAwards = $previous->alumniProgressBeasiswa()->get();
             $previous->update(['is_current' => false, 'is_published' => false]);
         }
 
-        $publishRow = $publishToStudent && $tracer->status_penerimaan === 'diterima';
+        $publishRow = $tracer->status_penerimaan === 'diterima';
 
         $row = AlumniProgress::create([
             'siswa_id' => $student->id,
             'study_tracer_id' => $tracer->id,
             'tahun_lulus' => (string) ($student->tahun_lulus ?: $tahunLulus),
-            'periode' => $progress['periode'],
-            'semester' => $progress['semester'],
-            'status_pendidikan' => $progress['status_pendidikan'],
+            'periode' => $progress['periode'] ?? $previous?->periode,
+            'semester' => $progress['semester'] ?? $previous?->semester,
+            'status_pendidikan' => $progress['status_pendidikan'] ?? $previous?->status_pendidikan,
             'ipk_terkini' => $progress['ipk_terkini'] ?? $previous?->ipk_terkini,
             'penerima_kipk' => $progress['penerima_kipk'] ?? $previous?->penerima_kipk,
             'nominal_ukt' => $progress['nominal_ukt'] ?? $previous?->nominal_ukt,
@@ -569,9 +764,9 @@ class AlumniBulkImporter
             'is_current' => true,
             'is_published' => $publishRow,
             'publish_financials' => $publishRow,
-            'consent_reference' => $publishRow ? 'Impor massal alumni oleh admin/guru BK' : null,
-            'consent_at' => $publishRow ? now() : null,
-            'consent_by' => $publishRow ? $actor->id : null,
+            'consent_reference' => null,
+            'consent_at' => null,
+            'consent_by' => null,
         ]);
 
         $mergedAwards = [];

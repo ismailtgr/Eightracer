@@ -228,7 +228,6 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
         array $nilai
     ): StudyTracer {
         $this->ensureStudyTracersLoaded();
-
         $ptId = (int) $perguruanTinggi->id;
         foreach ($this->tracersBySiswaId[$siswaId] ?? [] as $existing) {
             if ((int) $existing->perguruan_tinggi_id === $ptId

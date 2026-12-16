@@ -12,6 +12,17 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class AlumniBulkImportController extends Controller
 {
+    public function preview(Request $request, AlumniBulkImporter $importer)
+    {
+        abort_unless(SchoolAccess::isStaff($request->user()), 403);
+        $rows = $request->input('rows');
+        if (! is_array($rows) || array_is_list($rows) === false) {
+            return response()->json(['message' => 'Format pemeriksaan impor tidak valid.'], 422);
+        }
+
+        return response()->json(['data' => $importer->preview($rows)]);
+    }
+
     public function import(Request $request, AlumniBulkImporter $importer)
     {
         abort_unless(SchoolAccess::isStaff($request->user()), 403);
@@ -24,15 +35,10 @@ class AlumniBulkImportController extends Controller
             ], 422);
         }
 
-        $publishToStudent = $request->has('publish_to_student')
-            ? $request->boolean('publish_to_student')
-            : true;
-
-        $summary = $importer->import($rows, $publishToStudent, $request->user());
+        $summary = $importer->import($rows, true, $request->user());
 
         return response()->json([
-            'message' => $summary['imported_admissions'].' data alumni PT berhasil diimpor'
-                .($summary['published_count'] > 0 ? ' dan dipublikasikan ke halaman Alumni di PT (Admin) serta Jejak Alumni (Siswa).' : '.'),
+            'message' => $summary['imported_admissions'].' data alumni PT berhasil diimpor dan tersinkron untuk admin serta siswa.',
             'data' => $summary,
         ], 201);
     }

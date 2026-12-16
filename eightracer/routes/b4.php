@@ -27,8 +27,8 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
     });
 
     Route::middleware(RequireStudent::class)->group(function () {
-        Route::get('/jejak-alumni', [StudyTracerController::class, 'studentIndex']);
-        Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'studentShow'])->whereNumber('id');
+        Route::get('/jejak-alumni', [StudyTracerController::class, 'b4StudentIndex']);
+        Route::get('/jejak-alumni/{id}', [StudyTracerController::class, 'b4StudentShow'])->whereNumber('id');
         Route::get('/pola-alumni', [ScholarshipPatternController::class, 'published']);
         Route::get('/eligibilitas/saya', [SchoolEligibilityController::class, 'mine']);
         Route::get('/rekomendasi-beasiswa/saya', [RekomendasiBeasiswaController::class, 'mine']);
@@ -40,13 +40,12 @@ Route::middleware(['auth:sanctum', 'token.lifetime', 'throttle:api'])->group(fun
     Route::middleware('administrator')->group(function () {
         Route::get('/b4/alumni', [AlumniDirectoryController::class, 'index']);
         Route::get('/b4/alumni/{id}', [AlumniDirectoryController::class, 'show'])->whereNumber('id');
+        Route::post('/alumni/bulk-import/preview', [AlumniBulkImportController::class, 'preview'])->middleware('throttle:bulk-preview');
         Route::post('/alumni/bulk-import', [AlumniBulkImportController::class, 'import']);
         Route::post('/alumni/bulk-workbook', [AlumniBulkImportController::class, 'importWorkbook']);
         Route::get('/alumni/progress', [AlumniProgressController::class, 'index']);
         Route::get('/alumni/{siswa}/progress', [AlumniProgressController::class, 'showBySiswa'])->whereNumber('siswa');
         Route::get('/alumni/{siswa}/timeline', [AlumniProgressController::class, 'timeline'])->whereNumber('siswa');
-        Route::patch('/alumni/{id}/publication', [StudyTracerController::class, 'publish'])->whereNumber('id');
-        Route::patch('/alumni-progress/{id}/publication', [StudyTracerController::class, 'publishProgress'])->whereNumber('id');
         Route::put('/alumni/{id}/admission', [AlumniAdmissionEditorController::class, 'update'])->whereNumber('id');
         Route::get('/alumni/{id}/progress-template', [AlumniProgressEditorController::class, 'template'])->whereNumber('id');
         Route::post('/alumni/{id}/college-progress', [AlumniProgressEditorController::class, 'save'])->whereNumber('id');

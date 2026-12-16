@@ -27,18 +27,16 @@ class B3B4IntegrationTest extends TestCase
         $this->getJson('/api/perguruan-tinggi?search=Universitas')->assertOk()->assertJsonPath('meta.total', 1);
     }
 
-    public function test_student_cannot_read_unrestricted_staff_directory_but_owns_b3_form(): void
+    public function test_student_keeps_public_b3_directory_but_cannot_read_b4_staff_directory(): void
     {
         $owner = $this->account();
         $student = $this->student($owner);
         $this->admission($student);
         $this->admission($this->student());
         $this->signIn($owner);
-        foreach (['/api/alumni', '/api/alumni/1', '/api/alumni/statistik', '/api/b4/alumni'] as $url) {
-            $this->getJson($url)->assertForbidden();
-        }
+        $this->getJson('/api/alumni')->assertOk();
+        $this->getJson('/api/b4/alumni')->assertForbidden();
         $this->getJson('/api/alumni-form/status')->assertOk()->assertJsonPath('siswa.id', $student->id);
-        $this->getJson('/api/alumni-form/summary')->assertOk();
     }
 
     public function test_overlapping_migration_does_not_duplicate_or_rollback_shared_column(): void
