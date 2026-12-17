@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AlumniProgress;
+use App\Models\Kelas;
 use App\Models\PerguruanTinggi;
 use App\Models\PrestasiMurid;
+use App\Models\RiwayatKelas;
 use App\Models\Siswa;
 use App\Models\StudyTracer;
 use App\Models\StudyTracerPrestasi;
@@ -13,39 +15,146 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use App\Services\PerguruanTinggiClassifier;
 
 class AlumniFormController extends Controller
 {
-    private function getSiswa()
+    private function isAdminUser($user): bool
+    {
+        $role = strtolower((string) ($user?->role ?? ''));
+
+        return in_array($role, ['administrator', 'admin'], true);
+    }
+
+    private function attachKelas(Siswa $siswa, string $kelasName): void
+    {
+        $trimmed = trim($kelasName);
+        if ($trimmed === '') {
+            return;
+        }
+
+        $kelas = Kelas::whereRaw('UPPER(TRIM(nama_kelas)) = ?', [mb_strtoupper($trimmed)])->first();
+        if (! $kelas) {
+            $year = (int) date('Y');
+            $kelas = Kelas::create([
+                'tingkat' => 'XII',
+                'nama_kelas' => $trimmed,
+                'tahun_ajaran' => ($year - 1) . '/' . $year,
+            ]);
+        }
+
+        RiwayatKelas::firstOrCreate(
+            [
+                'siswa_id' => $siswa->id,
+                'kelas_id' => $kelas->id,
+            ],
+            [
+                'tanggal_mulai' => Carbon::now()->toDateString(),
+            ]
+        );
+    }
+
+    private function resolveTargetSiswa(?string $namaLengkap = null, ?string $kelas = null): Siswa
     {
         $user = Auth::user();
 
-        // Jika akun login adalah siswa, gunakan data siswanya sendiri.
-        $siswa = Siswa::where('user_id', $user->id)->first();
-
-        if ($siswa) {
-            return $siswa;
-        }
-
-        // Jika akun Admin, gunakan siswa pertama sebagai data pengujian.
-        if (strtolower($user->role) === 'administrator') {
-            $siswa = Siswa::first();
-
+        if (! $this->isAdminUser($user)) {
+            $siswa = Siswa::where('user_id', $user->id)->first();
             if ($siswa) {
                 return $siswa;
             }
 
             throw ValidationException::withMessages([
-                'user' => 'Belum ada data siswa untuk pengujian.'
+                'user' => 'Akun ini bukan siswa.',
             ]);
         }
 
+        $nama = trim((string) $namaLengkap);
+        $kelasName = trim((string) $kelas);
+
+        if ($nama !== '') {
+            $upper = mb_strtoupper($nama);
+            $matches = Siswa::whereRaw('UPPER(TRIM(nama_lengkap)) = ?', [$upper])
+                ->with('riwayatKelas.kelas')
+                ->get();
+
+            $siswa = null;
+            if ($matches->isNotEmpty()) {
+                if ($kelasName !== '') {
+                    $siswa = $matches->first(function (Siswa $candidate) use ($kelasName) {
+                        $latestKelas = $candidate->kelasAktif()?->nama_kelas;
+
+                        return $latestKelas && strcasecmp(trim($latestKelas), $kelasName) === 0;
+                    });
+                }
+                $siswa ??= $matches->first();
+
+                if ($kelasName !== '' && ! $siswa->kelasAktif()) {
+                    $this->attachKelas($siswa, $kelasName);
+                }
+
+                return $siswa;
+            }
+
+            $attrs = [
+                'user_id' => null,
+                'nama_lengkap' => $upper,
+            ];
+            if (Schema::hasColumn('siswa', 'tahun_lulus')) {
+                $attrs['tahun_lulus'] = (string) date('Y');
+            }
+            if ($kelasName !== '') {
+                $attrs['catatan'] = json_encode(['kelas_sumber' => $kelasName]);
+            }
+
+            $siswa = Siswa::create($attrs);
+            if ($kelasName !== '') {
+                $this->attachKelas($siswa, $kelasName);
+            }
+
+            return $siswa;
+        }
+
+        // Jika Admin memanggil endpoint baca (/status) tanpa nama siswa, gunakan siswa terkait atau siswa pertama.
+        $siswa = Siswa::where('user_id', $user->id)->first() ?? Siswa::first();
+        if ($siswa) {
+            return $siswa;
+        }
+
         throw ValidationException::withMessages([
-            'user' => 'Akun ini bukan siswa.'
+            'user' => 'Belum ada data siswa untuk pengujian.',
         ]);
+    }
+
+    private function resolvePerguruanTinggi(string $namaPt, ?string $jenisPt = null): PerguruanTinggi
+    {
+        $upperPt = mb_strtoupper(trim($namaPt));
+        $existing = PerguruanTinggi::whereRaw('UPPER(TRIM(nama_pt)) = ?', [$upperPt])->first();
+        if ($existing) {
+            if (empty($existing->jenis_pt)) {
+                $classified = $jenisPt ?: PerguruanTinggiClassifier::classify($existing->nama_pt);
+                if ($classified) {
+                    $existing->update(['jenis_pt' => $classified]);
+                }
+            }
+
+            return $existing;
+        }
+
+        return PerguruanTinggi::create([
+            'nama_pt' => $upperPt,
+            'jenis_pt' => $jenisPt ?: PerguruanTinggiClassifier::classify($upperPt) ?: 'Negeri',
+            'kode_pt' => null,
+            'lokasi' => null,
+        ]);
+    }
+
+    private function getSiswa()
+    {
+        return $this->resolveTargetSiswa();
     }
 
     public function status(Request $request)
@@ -74,13 +183,13 @@ class AlumniFormController extends Controller
     // ==========================================
     public function submitStep1(Request $request)
     {
-        $siswa = $this->getSiswa();
-
         $validated = $request->validate([
-            'strata_pendidikan' => 'required|in:D3,D4,S1',
+            'nama_lengkap' => 'nullable|string|max:255',
+            'kelas' => 'nullable|string|max:50',
+            'strata_pendidikan' => 'required|in:D1,D2,D3,D4,S1,B.Sc',
             'program_studi' => 'required|string|max:255',
             'nama_pt' => 'required|string|max:255',
-            'jenis_pt' => 'required|in:Negeri,Swasta,Ikatan Dinas,Luar Negeri',
+            'jenis_pt' => 'required|in:Negeri,Swasta,Ikatan Dinas,Kedinasan,Luar Negeri',
             'jalur_masuk' => 'required|string|max:100',
             'pilihan_ke' => 'required|string', // 1,2,3,4, atau Tanpa Pilihan
             'kontak_wa_terbaru' => 'required|string|min:9|max:20',
@@ -89,36 +198,28 @@ class AlumniFormController extends Controller
             'lembaga_penyalur' => 'nullable|string|max:255',
         ]);
 
-        DB::transaction(function () use ($siswa, $validated) {
-            // 1. Simpan Perguruan Tinggi
-            $perguruanTinggi = PerguruanTinggi::firstOrCreate(
-                ['nama_pt' => strtoupper(trim($validated['nama_pt']))],
-                [
-                    'jenis_pt' => $validated['jenis_pt'],
-                    'kode_pt' => null,
-                    'lokasi' => $validated['lembaga_penyalur'] ? json_encode(['lembaga_penyalur' => $validated['lembaga_penyalur']]) : null
-                ]
+        $studyTracer = DB::transaction(function () use ($validated) {
+            $siswa = $this->resolveTargetSiswa(
+                $validated['nama_lengkap'] ?? null,
+                $validated['kelas'] ?? null
             );
+
+            // 1. Simpan atau cocokkan Perguruan Tinggi (case-insensitive)
+            $perguruanTinggi = $this->resolvePerguruanTinggi($validated['nama_pt'], $validated['jenis_pt']);
+            if (! empty($validated['lembaga_penyalur']) && empty($perguruanTinggi->lokasi)) {
+                $perguruanTinggi->update([
+                    'lokasi' => ['lembaga_penyalur' => $validated['lembaga_penyalur']],
+                ]);
+            }
 
             // 2. Simpan Study Tracer (Skor UTBK diisi nanti di Step 2)
             $pilihan = is_numeric($validated['pilihan_ke']) ? (int)$validated['pilihan_ke'] : null;
-            if (! $perguruanTinggi) {
-                throw ValidationException::withMessages(['perguruan_tinggi_id' => 'Perguruan tinggi tidak valid.']);
-            }
-
-            if (empty($perguruanTinggi->jenis_pt)) {
-                $jenisPt = PerguruanTinggiClassifier::classify($perguruanTinggi->nama_pt);
-                if ($jenisPt) {
-                    $perguruanTinggi->update(['jenis_pt' => $jenisPt]);
-                }
-            }
-
 
             $studyTracer = StudyTracer::updateOrCreate(
                 [
                     'siswa_id' => $siswa->id,
                     'perguruan_tinggi_id' => $perguruanTinggi->id,
-                    'program_studi' => trim($validated['program_studi']),
+                    'program_studi' => mb_strtoupper(trim($validated['program_studi'])),
                     'jalur_masuk' => $validated['jalur_masuk'],
                 ],
                 [
@@ -132,13 +233,16 @@ class AlumniFormController extends Controller
                 ]
             );
 
-            // 3. Simpan Alumni Progress
+            // 3. Simpan Alumni Progress per StudyTracer agar entri lain milik siswa tidak kehilangan statusnya
             AlumniProgress::updateOrCreate(
-                ['siswa_id' => $siswa->id],
                 [
+                    'siswa_id' => $siswa->id,
                     'study_tracer_id' => $studyTracer->id,
-                    'tahun_lulus' => date('Y'),
+                ],
+                [
+                    'tahun_lulus' => $siswa->tahun_lulus ?: date('Y'),
                     'status_pendidikan' => 'kuliah',
+                    'is_current' => true,
                     'tanggal_update' => Carbon::now()->toDateString(),
                 ]
             );
@@ -151,11 +255,15 @@ class AlumniFormController extends Controller
                 );
                 StudyTracerPrestasi::firstOrCreate(['study_tracer_id' => $studyTracer->id, 'prestasi_murid_id' => $prestasiBeasiswa->id]);
             }
+
+            return $studyTracer;
         });
 
         return response()->json([
             'message' => 'Data penerimaan berhasil disimpan. Silakan lanjut ke pendataan skor UTBK.',
             'lanjut_ke_step2' => true,
+            'study_tracer_id' => $studyTracer->id,
+            'siswa_id' => $studyTracer->siswa_id,
         ]);
     }
 
@@ -172,12 +280,12 @@ class AlumniFormController extends Controller
 
     public function submitSnbp(Request $request)
     {
-        $siswa = $this->getSiswa();
-
         $daftarPtn = config('alumni.daftar_ptn_snbp', []);
 
         $validated = $request->validate([
-            'strata_pendidikan' => 'required|in:S1,D4,D3',
+            'nama_lengkap' => 'nullable|string|max:255',
+            'kelas' => 'nullable|string|max:50',
+            'strata_pendidikan' => 'required|in:D1,D2,D3,D4,S1,B.Sc',
 
             'program_studi' => 'required|string|max:255',
 
@@ -200,7 +308,7 @@ class AlumniFormController extends Controller
 
             'is_pelamar_kipk' => 'required|boolean',
 
-            'peringkat_eligible_pdss' => 'required|integer|min:1',
+            'peringkat_eligible_pdss' => 'nullable|integer|min:1',
 
             'is_memiliki_sertifikat_snbp' => 'required|boolean',
 
@@ -232,21 +340,18 @@ class AlumniFormController extends Controller
         $programStudi = mb_strtoupper(trim($validated['program_studi']));
 
         $studyTracer = DB::transaction(function () use (
-            $siswa,
             $validated,
             $namaPt,
             $programStudi,
             $memilikiSertifikat,
             $deskripsiSertifikat
         ) {
-            $perguruanTinggi = PerguruanTinggi::firstOrCreate(
-                ['nama_pt' => $namaPt],
-                [
-                    'jenis_pt' => 'Negeri',
-                    'kode_pt' => null,
-                    'lokasi' => null,
-                ]
+            $siswa = $this->resolveTargetSiswa(
+                $validated['nama_lengkap'] ?? null,
+                $validated['kelas'] ?? null
             );
+
+            $perguruanTinggi = $this->resolvePerguruanTinggi($namaPt, 'Negeri');
 
             $existingRecords = StudyTracer::where('siswa_id', $siswa->id)
                 ->where('jalur_masuk', 'SNBP')
@@ -273,14 +378,50 @@ class AlumniFormController extends Controller
                 'is_pelamar_kipk' => $validated['is_pelamar_kipk'],
                 'izinkan_tampil_di_buku' => true,
                 'tanggal_pengisian' => Carbon::now()->toDateString(),
-                'peringkat_eligible_pdss' => $validated['peringkat_eligible_pdss'],
-                'is_memiliki_sertifikat_snbp' => $memilikiSertifikat,
-                'deskripsi_sertifikat_snbp' => $memilikiSertifikat
-                    ? $deskripsiSertifikat
-                    : '-',
             ]);
 
+            if (Schema::hasColumn('study_tracer', 'peringkat_eligible_pdss')) {
+                $studyTracer->peringkat_eligible_pdss = $validated['peringkat_eligible_pdss'] ?? null;
+            }
+            if (Schema::hasColumn('study_tracer', 'is_memiliki_sertifikat_snbp')) {
+                $studyTracer->is_memiliki_sertifikat_snbp = $memilikiSertifikat;
+            }
+            if (Schema::hasColumn('study_tracer', 'deskripsi_sertifikat_snbp')) {
+                $studyTracer->deskripsi_sertifikat_snbp = $memilikiSertifikat ? $deskripsiSertifikat : '-';
+            }
+
             $studyTracer->save();
+
+            AlumniProgress::updateOrCreate(
+                [
+                    'siswa_id' => $siswa->id,
+                    'study_tracer_id' => $studyTracer->id,
+                ],
+                [
+                    'tahun_lulus' => $siswa->tahun_lulus ?: date('Y'),
+                    'status_pendidikan' => 'kuliah',
+                    'is_current' => true,
+                    'tanggal_update' => Carbon::now()->toDateString(),
+                ]
+            );
+
+            if ($memilikiSertifikat && $deskripsiSertifikat !== '' && $deskripsiSertifikat !== '-') {
+                $prestasi = PrestasiMurid::updateOrCreate(
+                    [
+                        'siswa_id' => $siswa->id,
+                        'nama_kompetisi' => 'SERTIFIKAT SNBP',
+                    ],
+                    [
+                        'jenis_prestasi' => 'SNBP',
+                        'deskripsi' => $deskripsiSertifikat,
+                        'status_verifikasi' => 'pending',
+                    ]
+                );
+                StudyTracerPrestasi::firstOrCreate([
+                    'study_tracer_id' => $studyTracer->id,
+                    'prestasi_murid_id' => $prestasi->id,
+                ]);
+            }
 
             return $studyTracer;
         });
@@ -288,14 +429,13 @@ class AlumniFormController extends Controller
         return response()->json([
             'message' => 'Data penerimaan SNBP berhasil disimpan.',
             'jalur_masuk' => 'SNBP',
+            'study_tracer_id' => $studyTracer->id,
+            'siswa_id' => $studyTracer->siswa_id,
             'data' => [
                 'strata_pendidikan' => $studyTracer->strata_pendidikan,
                 'program_studi' => $studyTracer->program_studi,
                 'nama_pt' => $namaPt,
                 'pilihan_ke' => $studyTracer->pilihan_ke,
-                'peringkat_eligible_pdss' => $studyTracer->peringkat_eligible_pdss,
-                'is_memiliki_sertifikat_snbp' => $studyTracer->is_memiliki_sertifikat_snbp,
-                'deskripsi_sertifikat_snbp' => $studyTracer->deskripsi_sertifikat_snbp,
             ],
         ], 200);
     }
@@ -306,16 +446,10 @@ class AlumniFormController extends Controller
     // ==========================================
     public function submitStep2(Request $request)
     {
-        $siswa = $this->getSiswa();
-        $studyTracer = StudyTracer::where('siswa_id', $siswa->id)
-            ->latest('id')
-            ->first();
-
-        if (! $studyTracer) {
-            throw ValidationException::withMessages(['error' => 'Selesaikan Bagian 1 terlebih dahulu.']);
-        }
-
         $validated = $request->validate([
+            'study_tracer_id' => 'nullable|integer|exists:study_tracer,id',
+            'nama_lengkap' => 'nullable|string|max:255',
+            'kelas' => 'nullable|string|max:50',
             'kpu' => 'nullable|numeric',
             'kk' => 'nullable|numeric',
             'ppu' => 'nullable|numeric',
@@ -326,6 +460,30 @@ class AlumniFormController extends Controller
             'pm' => 'nullable|numeric',
             'lampiran_prestasi' => 'nullable|string',
         ]);
+
+        $studyTracer = null;
+        if (! empty($validated['study_tracer_id'])) {
+            $candidate = StudyTracer::find($validated['study_tracer_id']);
+            if ($candidate && ($this->isAdminUser(Auth::user()) || (int) $candidate->siswa_id === (int) $this->getSiswa()->id)) {
+                $studyTracer = $candidate;
+            }
+        }
+
+        if (! $studyTracer) {
+            $siswa = $this->resolveTargetSiswa(
+                $validated['nama_lengkap'] ?? null,
+                $validated['kelas'] ?? null
+            );
+            $studyTracer = StudyTracer::where('siswa_id', $siswa->id)
+                ->latest('id')
+                ->first();
+        }
+
+        if (! $studyTracer) {
+            throw ValidationException::withMessages(['error' => 'Selesaikan Bagian 1 terlebih dahulu.']);
+        }
+
+        $siswa = $studyTracer->siswa;
 
         logger()->info('DATA UTBK DITERIMA', [
             'siswa_id' => $siswa->id,
@@ -379,7 +537,7 @@ class AlumniFormController extends Controller
                     ],
                     [
                         'jenis_prestasi' => 'Lainnya',
-                        'bidang' => $validated['lampiran_prestasi'],
+                        'deskripsi' => $validated['lampiran_prestasi'],
                         'status_verifikasi' => 'pending'
                     ]
                 );

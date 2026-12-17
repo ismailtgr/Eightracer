@@ -85,10 +85,35 @@ class AkademikController extends Controller
             ], 403);
         }
 
+        // Frontend boleh mengirim nama mapel; ID dicocokkan (atau dibuat) di sini
+        // supaya tidak bergantung pada tebakan nomor urut di sisi klien.
+        $rapor = $request->input('nilai_rapor');
+        if (is_array($rapor)) {
+            foreach ($rapor as $i => $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $id = $item['mata_pelajaran_id'] ?? null;
+                $nama = trim((string) ($item['nama_mapel'] ?? ''));
+                if ($nama !== '' && (! $id || ! \App\Models\MataPelajaran::whereKey($id)->exists())) {
+                    $mapel = \App\Models\MataPelajaran::whereRaw('LOWER(nama_mapel) = ?', [mb_strtolower($nama)])->first()
+                        ?? \App\Models\MataPelajaran::create([
+                            'nama_mapel' => $nama,
+                            'jenis_mapel' => 'U',
+                            'kelompok' => 'Umum',
+                            'tersedia_sebagai_pilihan' => false,
+                        ]);
+                    $rapor[$i]['mata_pelajaran_id'] = $mapel->id;
+                }
+            }
+            $request->merge(['nilai_rapor' => $rapor]);
+        }
+
         $validated = $request->validate([
             'siswa_id' => ['nullable', 'exists:siswa,id'],
             'nilai_tka' => ['nullable', 'numeric', 'between:0,100'],
             'nilai_rapor' => ['required', 'array'],
+            'nilai_rapor.*.nama_mapel' => ['nullable', 'string', 'max:255'],
             'nilai_rapor.*.mata_pelajaran_id' => ['required', 'exists:mata_pelajaran,id'],
             'nilai_rapor.*.semester' => ['required', 'integer', 'between:1,6'],
             'nilai_rapor.*.nilai_akhir' => ['required', 'numeric', 'between:0,100'],

@@ -34,6 +34,9 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
     /** @var array<int, PerguruanTinggi>|null */
     private ?array $ptById = null;
 
+    /** @var array<string, PerguruanTinggi>|null nama PT ternormalisasi => PT */
+    private ?array $ptByNorm = null;
+
     /** @var array<string, bool> */
     private array $ptClassified = [];
 
@@ -120,11 +123,28 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
 
         $this->ptByName = [];
         $this->ptById = [];
+        $this->ptByNorm = [];
 
-        foreach (PerguruanTinggi::query()->get() as $pt) {
+        foreach (PerguruanTinggi::query()->orderBy('id')->get() as $pt) {
             $this->ptByName[(string) $pt->nama_pt] = $pt;
             $this->ptById[(int) $pt->id] = $pt;
+            // Entri dengan id terkecil dipakai sebagai acuan jika ada duplikat nama.
+            $this->ptByNorm[self::normalizeIdentity((string) $pt->nama_pt)] ??= $pt;
         }
+    }
+
+    /**
+     * Kunci pencocokan identitas yang tidak peka huruf besar/kecil, spasi ganda,
+     * tanda baca ringan, maupun awalan jenjang ("S1 ", "D4 ", dst).
+     */
+    public static function normalizeIdentity(?string $value): string
+    {
+        $value = Str::upper(trim((string) $value));
+        $value = preg_replace('/^(?:S[1-3]|D[1-4])[\s.\-:]+/u', '', $value) ?? $value;
+        $value = preg_replace('/[\s\x{00A0}]+/u', ' ', $value) ?? $value;
+        $value = preg_replace('/\s*([()\/&,.\-])\s*/u', '$1', $value) ?? $value;
+
+        return trim($value);
     }
 
     public function findPerguruanTinggiById(?int $id): ?PerguruanTinggi
@@ -142,7 +162,9 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
     {
         $this->ensurePerguruanTinggiLoaded();
 
-        $perguruanTinggi = $this->ptByName[$ptName] ?? null;
+        $perguruanTinggi = $this->ptByName[$ptName]
+            ?? $this->ptByNorm[self::normalizeIdentity($ptName)]
+            ?? null;
 
         if ($perguruanTinggi === null) {
             $jenisPt = PerguruanTinggiClassifier::classify($ptName);
@@ -159,6 +181,7 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
 
             $this->ptByName[$ptName] = $perguruanTinggi;
             $this->ptById[(int) $perguruanTinggi->id] = $perguruanTinggi;
+            $this->ptByNorm[self::normalizeIdentity($ptName)] ??= $perguruanTinggi;
 
             return $perguruanTinggi;
         }
@@ -229,10 +252,15 @@ class AlumniImport implements \Maatwebsite\Excel\Concerns\Import, WithMultipleSh
     ): StudyTracer {
         $this->ensureStudyTracersLoaded();
         $ptId = (int) $perguruanTinggi->id;
+        $ptKey = self::normalizeIdentity($perguruanTinggi->nama_pt);
+        $prodiKey = self::normalizeIdentity($prodi);
+        $jalurKey = self::normalizeIdentity($jalurMasuk);
         foreach ($this->tracersBySiswaId[$siswaId] ?? [] as $existing) {
-            if ((int) $existing->perguruan_tinggi_id === $ptId
-                && (string) $existing->program_studi === $prodi
-                && (string) $existing->jalur_masuk === $jalurMasuk) {
+            $samePt = (int) $existing->perguruan_tinggi_id === $ptId
+                || ($existing->perguruanTinggi && self::normalizeIdentity($existing->perguruanTinggi->nama_pt) === $ptKey);
+            if ($samePt
+                && self::normalizeIdentity($existing->program_studi) === $prodiKey
+                && self::normalizeIdentity($existing->jalur_masuk) === $jalurKey) {
                 $existing->fill($nilai);
                 if ($existing->isDirty()) {
                     $existing->save();
