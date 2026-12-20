@@ -46,6 +46,7 @@ class RasionalisasiController extends Controller
     {
         $validated = $request->validate([
             'siswa_id' => ['nullable', 'integer', 'exists:siswa,id'],
+            'periode_id' => ['nullable', 'integer', 'exists:periode_eligibilitas,id'],
             'pilihan' => ['required', 'array', 'min:1', 'max:2'],
             'pilihan.*.perguruan_tinggi_id' => ['required', 'integer', 'exists:perguruan_tinggi,id'],
             'pilihan.*.program_studi_id' => ['nullable', 'integer', 'exists:program_studi,id'],
@@ -67,8 +68,10 @@ class RasionalisasiController extends Controller
                 : Siswa::where('user_id', $user->id)->firstOrFail();
         }
 
+        $periodeId = $user->role === 'siswa' ? null : ($validated['periode_id'] ?? null);
         try {
-            $hasil = $service->hitung($siswa, $validated['pilihan']);
+            $hasil = $service->hitung($siswa, $validated['pilihan'], $periodeId);
+
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -137,7 +140,7 @@ class RasionalisasiController extends Controller
             ->select('id', 'nama_lengkap', 'nisn')
             ->with([
                 'riwayatKelas' => fn ($query) => $query->whereIn('riwayat_kelas.id', $riwayatTerakhir)->with('kelas'),
-                'hasilEligibilitas' => fn ($query) => $query->where('periode_id', $periode?->id),
+                'hasilEligibilitas' => fn ($query) => $query->orderByDesc('periode_id'),
             ])
             ->where(function ($query) use ($pola) {
                 $query->whereRaw('LOWER(nama_lengkap) LIKE ?', [$pola])
@@ -153,7 +156,7 @@ class RasionalisasiController extends Controller
 
                 if ($kelas === null && $periode) {
                     $query->orWhere(fn ($tanpaKelas) => $tanpaKelas->doesntHave('riwayatKelas')
-                        ->whereHas('hasilEligibilitas', fn ($hasil) => $hasil->where('periode_id', $periode->id)));
+                        ->whereHas('hasilEligibilitas', fn ($hasil) => $hasil->where('status_eligible', 'Eligible')));
                 }
             })
             ->orderBy('nama_lengkap')
@@ -200,7 +203,9 @@ class RasionalisasiController extends Controller
                 : null;
         }
 
-        $periode = PeriodeEligibilitas::where('is_active', true)->first();
+        $periode = $request->filled('periode_id') && $request->user()->role !== 'siswa'
+            ? PeriodeEligibilitas::find($request->periode_id)
+            : PeriodeEligibilitas::where('is_active', true)->first();
 
         $eligibilitas = $periode
             ? HasilEligibilitas::where('siswa_id', $siswa->id)
@@ -208,8 +213,20 @@ class RasionalisasiController extends Controller
                 ->first()
             : null;
 
+        if (! $eligibilitas || $eligibilitas->status_eligible !== 'Eligible') {
+            $terakhir = HasilEligibilitas::where('siswa_id', $siswa->id)
+                ->where('status_eligible', 'Eligible')
+                ->orderByDesc('periode_id')
+                ->first();
+
+            if ($terakhir) {
+                $eligibilitas = $terakhir;
+                $periode = PeriodeEligibilitas::find($terakhir->periode_id);
+            }
+        }
+
         $prestasi = PrestasiMurid::where('siswa_id', $siswa->id)
-            ->where('status_verifikasi', 'verified')
+            ->whereIn('status_verifikasi', ['verified', 'diverifikasi'])
             ->orderByDesc('tahun')
             ->get(['nama_kompetisi', 'tingkat', 'peringkat', 'tahun']);
 

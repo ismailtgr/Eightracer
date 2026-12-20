@@ -36,11 +36,30 @@ class RasionalisasiService
      *
      * @throws \RuntimeException  kalau periode aktif / eligible / rapor tidak memenuhi syarat.
      */
-    public function hitung(Siswa $siswa, array $pilihanList): array
+    public function hitung(Siswa $siswa, array $daftarPilihan, ?int $periodeId = null): array
     {
-        $periode = PeriodeEligibilitas::where('is_active', true)->first()
+        $periode = $periodeId ? PeriodeEligibilitas::findOrFail($periodeId) : PeriodeEligibilitas::where('is_active', true)->first()
             ?? throw new \RuntimeException('Tidak ada periode eligibilitas yang aktif.');
 
+        if (! $periodeId) {
+            $eligibleAktif = HasilEligibilitas::where('siswa_id', $siswa->id)
+                ->where('periode_id', $periode->id)
+                ->where('status_eligible', 'Eligible')
+                ->exists();
+
+            if (! $eligibleAktif) {
+                $periodeTerakhir = HasilEligibilitas::where('siswa_id', $siswa->id)
+                    ->where('status_eligible', 'Eligible')
+                    ->orderByDesc('periode_id')
+                    ->first();
+
+                if ($periodeTerakhir) {
+                    $periode = PeriodeEligibilitas::findOrFail($periodeTerakhir->periode_id);
+                }
+            }
+        }
+
+    
         $this->cekEligible($siswa, $periode);
         $skorRapor = $this->skorRapor($siswa);
 
@@ -49,7 +68,7 @@ class RasionalisasiService
 
         $hasil = [];
 
-        foreach ($pilihanList as $index => $pilihan) {
+        foreach ($daftarPilihan as $index => $pilihan) {
             $hasil[] = $this->hitungSatuPilihan(
                 $siswa, $periode, $pilihan, $index + 1, $skorRapor, $skorTka, $skorPrestasi,
             );
@@ -191,7 +210,7 @@ class RasionalisasiService
     private function skorPrestasi(Siswa $siswa): float
     {
         $prestasi = PrestasiMurid::where('siswa_id', $siswa->id)
-            ->where('status_verifikasi', 'verified')
+            ->whereIn('status_verifikasi', ['verified', 'diverifikasi'])
             ->get(['tingkat', 'bobot_persentase']);
 
         if ($prestasi->isEmpty()) {
