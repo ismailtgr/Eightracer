@@ -88,6 +88,7 @@ class RasionalisasiService
         $keketatan = $peminat > 0 ? round($dayaTampung / $peminat * 100, 2) : 0;
 
         $skorMapel = $this->skorMapelPendukung($siswa, $prodi, $pilihan['mapel_pendukung_ids'] ?? [], $skorRapor);
+        $mapelPendukung = $this->namaMapelPendukung($prodi, $pilihan['mapel_pendukung_ids'] ?? []);
 
         $skorTotal = round(
             self::BOBOT_RAPOR * $skorRapor
@@ -138,6 +139,7 @@ class RasionalisasiService
             'keketatan' => $keketatan,
             'skor_rapor' => $skorRapor,
             'skor_mapel_pendukung' => $skorMapel,
+            'mapel_pendukung' => $mapelPendukung,
             'skor_tka' => $skorTka,
             'skor_prestasi' => $skorPrestasi,
             'skor_total' => $skorTotal,
@@ -201,6 +203,41 @@ class RasionalisasiService
             ->avg('nilai_akhir');
 
         return round((float) ($rata ?? $skorRapor), 4);
+    }
+
+
+    /**
+     * Nama mapel pendukung yang dipakai skorMapelPendukung(), untuk ditampilkan.
+     *
+     * @return string[]
+     */
+    private function namaMapelPendukung(?ProgramStudi $prodi, array $mapelDipilih): array
+    {
+        $mapelIds = [];
+
+        if ($prodi?->klaster_id) {
+            $mapelIds = BobotMapelKlaster::where('klaster_id', $prodi->klaster_id)
+                ->orderByDesc('bobot_persentase')
+                ->pluck('mata_pelajaran_id')->all();
+        }
+
+        if (empty($mapelIds) && ! empty($mapelDipilih)) {
+            $mapelIds = $mapelDipilih;
+        }
+
+        if (empty($mapelIds)) {
+            return [];
+        }
+
+        $nama = DB::table('mata_pelajaran')
+            ->whereIn('id', $mapelIds)
+            ->pluck('nama_mapel', 'id');
+
+        return collect($mapelIds)
+            ->map(fn ($id) => $nama[$id] ?? null)
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**
