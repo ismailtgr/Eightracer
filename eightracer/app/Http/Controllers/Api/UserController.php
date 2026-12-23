@@ -13,22 +13,87 @@ class UserController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = User::query();
+        $query = User::query()->with([
+            'siswa:id,user_id,nisn,nama_lengkap,tahun_lulus',
+            'guru:id,user_id,nip,nama_lengkap',
+            'administrator:id,user_id,nip,nama_lengkap',
+        ]);
 
         if ($request->filled('username')) {
-            $query->where('username', 'like', '%' . $request->query('username') . '%');
+            $search = $request->query('username');
+            $query->where(function ($q) use ($search) {
+                $q->where('username', 'like', '%' . $search . '%')
+                    ->orWhere('full_name', 'like', '%' . $search . '%')
+                    ->orWhereHas('siswa', fn ($sq) => $sq->where('nama_lengkap', 'like', '%' . $search . '%')->orWhere('nisn', 'like', '%' . $search . '%'))
+                    ->orWhereHas('guru', fn ($gq) => $gq->where('nama_lengkap', 'like', '%' . $search . '%'))
+                    ->orWhereHas('administrator', fn ($aq) => $aq->where('nama_lengkap', 'like', '%' . $search . '%'));
+            });
         }
 
         if ($request->filled('role')) {
             $query->where('role', $request->query('role'));
         }
 
-        $users = $query->paginate(10);
+        if ($request->filled('angkatan')) {
+            $angkatan = $request->query('angkatan');
+            $query->whereHas('siswa', fn ($q) => $q->where('tahun_lulus', $angkatan));
+        }
+
+        if ($request->has('is_active') && $request->query('is_active') !== '') {
+            $isActive = filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isActive !== null) {
+                $query->where('is_active', $isActive);
+            }
+        }
+
+        $users = $query->paginate(10)->through(function (User $user) {
+            $data = $user->toArray();
+            $data['nama'] = $user->siswa?->nama_lengkap
+                ?? $user->guru?->nama_lengkap
+                ?? $user->administrator?->nama_lengkap
+                ?? $user->full_name;
+            $data['nisn'] = $user->siswa?->nisn
+                ?? $user->guru?->nip
+                ?? $user->administrator?->nip
+                ?? $user->username;
+            $rawAngkatan = $user->siswa?->tahun_lulus;
+            $data['angkatan'] = ($rawAngkatan !== null && preg_match('/\d{4}/', (string) $rawAngkatan, $m))
+                ? $m[0]
+                : null;
+            return $data;
+        });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar pengguna berhasil diambil.',
             'data' => $users,
+        ], 200);
+    }
+
+    public function bulkStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'mode' => ['required', Rule::in(['angkatan', 'ids'])],
+            'is_active' => ['required', 'boolean'],
+            'angkatan' => ['required_if:mode,angkatan', 'string'],
+            'user_ids' => ['required_if:mode,ids', 'array'],
+            'user_ids.*' => ['integer'],
+        ]);
+
+        $query = User::query()->where('role', 'siswa');
+
+        if ($validated['mode'] === 'angkatan') {
+            $query->whereHas('siswa', fn ($q) => $q->where('tahun_lulus', $validated['angkatan']));
+        } else {
+            $query->whereIn('id', $validated['user_ids']);
+        }
+
+        $updated = $query->update(['is_active' => (bool) $validated['is_active']]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Status pengguna berhasil diperbarui.',
+            'updated_count' => $updated,
         ], 200);
     }
 
@@ -95,6 +160,15 @@ class UserController extends Controller
             $user->role = $validated['role'] === 'admin' ? 'administrator' : $validated['role'];
         }
 
+        if (array_key_exists('is_active', $validated) && ! (bool) $validated['is_active']) {
+            if ($user->role === 'administrator' || $user->id === $request->user()?->id) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akun administrator tidak dapat dinonaktifkan.',
+                ], 422);
+            }
+        }
+
         if (array_key_exists('is_active', $validated)) {
             $user->is_active = (bool) $validated['is_active'];
             if (! $user->is_active) {
@@ -156,7 +230,7 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function destroy(string|int $id): JsonResponse
+    public function destroy(Request $request, string|int $id): JsonResponse
     {
         $user = User::find($id);
 
@@ -165,6 +239,13 @@ class UserController extends Controller
                 'status' => 'error',
                 'message' => 'Pengguna tidak ditemukan.',
             ], 404);
+        }
+
+        if ($user->role === 'administrator' || $user->id === $request->user()?->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akun administrator tidak dapat dihapus.',
+            ], 422);
         }
 
         $user->delete();

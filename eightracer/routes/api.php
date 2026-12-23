@@ -166,6 +166,7 @@ Route::middleware(['auth:sanctum', 'b2.role:admin'])->group(function () {
     Route::post('/v1/admin/siswa/{id}/foto', [SiswaAdminController::class, 'uploadFoto']);
     Route::apiResource('/v1/admin/alumni', AlumniAdminController::class);
     Route::apiResource('/v1/admin/prodi', ProdiAdminController::class);
+    Route::patch('/v1/admin/users/bulk-status', [UserController::class, 'bulkStatus']);
     Route::apiResource('/v1/admin/users', UserController::class);
     Route::match(['patch', 'post'], '/v1/admin/users/{id}/toggle-status', [UserController::class, 'toggleStatus']);
 });
