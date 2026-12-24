@@ -89,6 +89,7 @@ class RasionalisasiService
 
         $skorMapel = $this->skorMapelPendukung($siswa, $prodi, $pilihan['mapel_pendukung_ids'] ?? [], $skorRapor);
         $mapelPendukung = $this->namaMapelPendukung($prodi, $pilihan['mapel_pendukung_ids'] ?? []);
+        $rincianMapel = $this->rincianMapelPendukung($siswa, $prodi, $pilihan['mapel_pendukung_ids'] ?? []);
 
         $skorTotal = round(
             self::BOBOT_RAPOR * $skorRapor
@@ -140,6 +141,7 @@ class RasionalisasiService
             'skor_rapor' => $skorRapor,
             'skor_mapel_pendukung' => $skorMapel,
             'mapel_pendukung' => $mapelPendukung,
+            'rincian_mapel_pendukung' => $rincianMapel,
             'skor_tka' => $skorTka,
             'skor_prestasi' => $skorPrestasi,
             'skor_total' => $skorTotal,
@@ -239,6 +241,63 @@ class RasionalisasiService
             ->values()
             ->all();
     }
+
+    /**
+     * Nilai per semester mapel pendukung yang dirata-rata skorMapelPendukung().
+     *
+     * @return array<int, array{nama_mapel: string, nilai_per_semester: array<int, float|null>, rata_rata: float|null}>
+     */
+    private function rincianMapelPendukung(Siswa $siswa, ?ProgramStudi $prodi, array $mapelDipilih): array
+    {
+        $mapelIds = [];
+
+        if ($prodi?->klaster_id) {
+            $mapelIds = BobotMapelKlaster::where('klaster_id', $prodi->klaster_id)
+                ->orderByDesc('bobot_persentase')
+                ->pluck('mata_pelajaran_id')->all();
+        }
+
+        if (empty($mapelIds) && ! empty($mapelDipilih)) {
+            $mapelIds = $mapelDipilih;
+        }
+
+        if (empty($mapelIds)) {
+            return [];
+        }
+
+        $nama = DB::table('mata_pelajaran')
+            ->whereIn('id', $mapelIds)
+            ->pluck('nama_mapel', 'id');
+
+        $nilai = NilaiRapor::where('siswa_id', $siswa->id)
+            ->whereBetween('semester', [1, 5])
+            ->whereIn('mata_pelajaran_id', $mapelIds)
+            ->get(['mata_pelajaran_id', 'semester', 'nilai_akhir'])
+            ->groupBy('mata_pelajaran_id');
+
+        return collect($mapelIds)
+            ->filter(fn ($id) => isset($nama[$id]))
+            ->map(function ($id) use ($nama, $nilai) {
+                $perSemester = ($nilai[$id] ?? collect())
+                    ->keyBy('semester')
+                    ->map(fn ($row) => (float) $row->nilai_akhir);
+
+                $nilaiSemester = [];
+                foreach (range(1, 5) as $semester) {
+                    $nilaiSemester[$semester] = $perSemester[$semester] ?? null;
+                }
+
+                $terisi = array_filter($nilaiSemester, fn ($v) => $v !== null);
+
+                return [
+                    'nama_mapel' => $nama[$id],
+                    'nilai_per_semester' => $nilaiSemester,
+                    'rata_rata' => $terisi ? round(array_sum($terisi) / count($terisi), 2) : null,
+                ];
+            })
+            ->values()
+            ->all();
+    }       
 
     /**
      * Skor prestasi v2 — rumus B2 (rata-rata berbasis tingkat),
