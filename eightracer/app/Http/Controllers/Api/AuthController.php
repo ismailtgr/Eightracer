@@ -73,7 +73,7 @@ class AuthController extends Controller
         $this->loadRoleRelations($user);
         abort_unless(SchoolAccess::canAuthenticate($user), 403, 'Akun belum aktif. Hubungi admin sekolah.');
 
-        if (($user->is_active ?? true) === false) {
+        if (($user->is_active ?? true) === false && $user->role !== 'siswa') {
             return response()->json([
                 'success' => false,
                 'status'  => 'error',
@@ -169,6 +169,7 @@ class AuthController extends Controller
     private function buildUserPayload(User $user): array
     {
         $payload = $user->only(['id', 'username', 'role', 'created_at', 'updated_at']);
+        $payload['is_active'] = (bool) ($user->is_active ?? true);
 
         if ($user->role === 'siswa') {
             $siswa = $user->relationLoaded('siswa')

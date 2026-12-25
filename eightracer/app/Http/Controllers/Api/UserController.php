@@ -8,27 +8,93 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = User::query();
+        $query = User::query()->with([
+            'siswa:id,user_id,nisn,nama_lengkap,tahun_lulus',
+            'guru:id,user_id,nip,nama_lengkap',
+            'administrator:id,user_id,nip,nama_lengkap',
+        ]);
 
         if ($request->filled('username')) {
-            $query->where('username', 'like', '%' . $request->query('username') . '%');
+            $search = $request->query('username');
+            $query->where(function ($q) use ($search) {
+                $q->where('username', 'like', '%' . $search . '%')
+                    ->orWhere('full_name', 'like', '%' . $search . '%')
+                    ->orWhereHas('siswa', fn($sq) => $sq->where('nama_lengkap', 'like', '%' . $search . '%')->orWhere('nisn', 'like', '%' . $search . '%'))
+                    ->orWhereHas('guru', fn($gq) => $gq->where('nama_lengkap', 'like', '%' . $search . '%'))
+                    ->orWhereHas('administrator', fn($aq) => $aq->where('nama_lengkap', 'like', '%' . $search . '%'));
+            });
         }
 
         if ($request->filled('role')) {
             $query->where('role', $request->query('role'));
         }
 
-        $users = $query->paginate(10);
+        if ($request->filled('angkatan')) {
+            $angkatan = $request->query('angkatan');
+            $query->whereHas('siswa', fn($q) => $q->where('tahun_lulus', $angkatan));
+        }
+
+        if ($request->has('is_active') && $request->query('is_active') !== '') {
+            $isActive = filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isActive !== null) {
+                $query->where('is_active', $isActive);
+            }
+        }
+
+        $users = $query->paginate(10)->through(function (User $user) {
+            $data = $user->toArray();
+            $data['nama'] = $user->siswa?->nama_lengkap
+                ?? $user->guru?->nama_lengkap
+                ?? $user->administrator?->nama_lengkap
+                ?? $user->full_name;
+            $data['nisn'] = $user->siswa?->nisn
+                ?? $user->guru?->nip
+                ?? $user->administrator?->nip
+                ?? $user->username;
+            $rawAngkatan = $user->siswa?->tahun_lulus;
+            $data['angkatan'] = ($rawAngkatan !== null && preg_match('/\d{4}/', (string) $rawAngkatan, $m))
+                ? $m[0]
+                : null;
+            return $data;
+        });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar pengguna berhasil diambil.',
             'data' => $users,
+        ], 200);
+    }
+
+    public function bulkStatus(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'mode' => ['required', Rule::in(['angkatan', 'ids'])],
+            'is_active' => ['required', 'boolean'],
+            'angkatan' => ['required_if:mode,angkatan', 'string'],
+            'user_ids' => ['required_if:mode,ids', 'array'],
+            'user_ids.*' => ['integer'],
+        ]);
+
+        $query = User::query()->where('role', 'siswa');
+
+        if ($validated['mode'] === 'angkatan') {
+            $query->whereHas('siswa', fn($q) => $q->where('tahun_lulus', $validated['angkatan']));
+        } else {
+            $query->whereIn('id', $validated['user_ids']);
+        }
+
+        $updated = $query->update(['is_active' => (bool) $validated['is_active']]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Status pengguna berhasil diperbarui.',
+            'updated_count' => $updated,
         ], 200);
     }
 
@@ -75,7 +141,7 @@ class UserController extends Controller
 
     public function update(Request $request, string|int $id): JsonResponse
     {
-        $user = User::find($id);
+        $user = User::with('siswa')->find($id);
 
         if (! $user) {
             return response()->json([
@@ -85,30 +151,119 @@ class UserController extends Controller
         }
 
         $validated = $request->validate([
-            'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
-            'role' => ['sometimes', Rule::in(['administrator', 'admin', 'guru', 'siswa'])],
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('users', 'username')->ignore($user->id),
+            ],
+            'nisn_nik' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('siswa', 'nisn')->ignore($user->siswa?->id),
+            ],
+            'nama' => ['nullable', 'string', 'max:255'],
+            'angkatan' => ['nullable', 'string', 'max:10'],
+            'role' => [
+                'sometimes',
+                Rule::in(['administrator', 'admin', 'guru', 'siswa']),
+            ],
             'password' => ['nullable', 'string', 'min:8'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        if (isset($validated['role'])) {
-            $user->role = $validated['role'] === 'admin' ? 'administrator' : $validated['role'];
+        $roleBaru = $validated['role'] ?? $user->role;
+
+        if ($roleBaru === 'admin') {
+            $roleBaru = 'administrator';
         }
 
-        if (array_key_exists('is_active', $validated)) {
-            $user->is_active = (bool) $validated['is_active'];
-            if (! $user->is_active) {
-                $user->tokens()->delete();
+        // Validasi khusus akun siswa.
+        if ($roleBaru === 'siswa') {
+            if (empty($validated['nisn_nik'])) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'NISN wajib diisi untuk akun siswa.',
+                ], 422);
+            }
+
+            if (empty($validated['nama'])) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Nama lengkap wajib diisi untuk akun siswa.',
+                ], 422);
+            }
+
+            if (empty($validated['angkatan'])) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Angkatan wajib diisi untuk akun siswa.',
+                ], 422);
             }
         }
 
-        $user->username = $validated['username'];
-
-        if (! empty($validated['password'])) {
-            $user->password = Hash::make($validated['password']);
+        if (
+            array_key_exists('is_active', $validated)
+            && ! (bool) $validated['is_active']
+            && (
+                $user->role === 'administrator'
+                || $user->id === $request->user()?->id
+            )
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akun administrator atau akun yang sedang digunakan tidak dapat dinonaktifkan.',
+            ], 422);
         }
 
-        $user->save();
+        DB::transaction(function () use ($user, $validated, $roleBaru) {
+            // Perbarui data akun pada tabel users.
+            $user->username = $validated['nisn_nik']
+                ?? $validated['username'];
+
+            $user->role = $roleBaru;
+
+            if (array_key_exists('is_active', $validated)) {
+                $user->is_active = (bool) $validated['is_active'];
+            }
+
+            if (! empty($validated['password'])) {
+                $user->password = $validated['password'];
+            }
+
+            $user->save();
+
+            // Perbarui profil siswa jika role akhirnya adalah siswa.
+            if ($roleBaru === 'siswa') {
+                $siswa = $user->siswa;
+
+                if (! $siswa) {
+                    $siswa = new \App\Models\Siswa();
+                    $siswa->user_id = $user->id;
+                }
+
+                $siswa->nisn = $validated['nisn_nik'];
+                $siswa->nama_lengkap = $validated['nama'];
+                $siswa->tahun_lulus = $validated['angkatan'];
+
+                $siswa->save();
+            }
+
+            // Jika akun dinonaktifkan, cabut token autentikasinya.
+            if (
+                array_key_exists('is_active', $validated)
+                && ! (bool) $validated['is_active']
+            ) {
+                $user->tokens()->delete();
+            }
+        });
+
+        $user->load([
+            'siswa:id,user_id,nisn,nama_lengkap,tahun_lulus',
+            'guru:id,user_id,nip,nama_lengkap',
+            'administrator:id,user_id,nip,nama_lengkap',
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -156,7 +311,7 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function destroy(string|int $id): JsonResponse
+    public function destroy(Request $request, string|int $id): JsonResponse
     {
         $user = User::find($id);
 
@@ -165,6 +320,13 @@ class UserController extends Controller
                 'status' => 'error',
                 'message' => 'Pengguna tidak ditemukan.',
             ], 404);
+        }
+
+        if ($user->role === 'administrator' || $user->id === $request->user()?->id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akun administrator tidak dapat dihapus.',
+            ], 422);
         }
 
         $user->delete();
